@@ -139,6 +139,8 @@ body{padding-bottom:calc(78px + env(safe-area-inset-bottom))}body.locked .tabs{d
 .prow .st{font-size:12px;font-weight:700;padding:1px 8px;border-radius:99px;background:color-mix(in srgb,var(--st) 16%,transparent);color:var(--st);margin-left:6px;white-space:nowrap}
 .pstart{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .flow .fl{display:grid;grid-template-columns:minmax(0,1fr) auto;padding:8px 0;border-bottom:1px solid var(--line)}.flow .fl:last-child{border:0}
+.flow button.fl{width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;text-align:left;min-height:0;padding:10px 0;gap:12px}.flow button.fl:hover{background:var(--acc2)}
+.flow .fl .tag{display:block}
 .flow .fl.save b{color:var(--good)}.flow .fl.neg b{color:var(--acc)}
 .fbar{display:flex;height:16px;border-radius:99px;overflow:hidden;margin:12px 0 6px;background:var(--line)}.fbar i{display:block;height:100%}
 .pmini{display:block;width:100%;text-align:left;margin-top:16px;padding:14px 16px;border-radius:var(--r);box-shadow:var(--sh);background:linear-gradient(150deg,var(--panel),var(--acc2));border:1px solid var(--line)}
@@ -189,6 +191,14 @@ body{padding-bottom:calc(78px + env(safe-area-inset-bottom))}body.locked .tabs{d
     <div class="chips" id="budSug" style="margin-top:10px"></div>
     <div class="btns"><button class="pri" id="budSave">Save</button><button id="budDel">Remove budget</button><button id="budCancel">Cancel</button></div>
   </dialog>
+  <dialog id="fixDlg" aria-labelledby="fixH">
+    <h2 id="fixH">Fixed monthly payment</h2>
+    <label class="field" for="fixN">Name</label><input id="fixN" type="text" autocomplete="off" style="width:100%">
+    <label class="field" for="fixA">Amount per month (₹)</label><input id="fixA" type="number" inputmode="numeric" min="0" step="500" style="width:100%">
+    <label class="field" for="fixM">Find it in entries containing (optional)</label><input id="fixM" type="text" autocomplete="off" placeholder="e.g. account's last 4 digits, or a name" style="width:100%">
+    <p class="tag" style="margin-top:8px">If set, the app marks it paid when the payment shows up, and keeps it out of your budgets.</p>
+    <div class="btns"><button class="pri" id="fixSave">Save</button><button id="fixDel">Remove</button><button id="fixCancel">Cancel</button></div>
+  </dialog>
   <div class="kpis" id="kpis"></div>
 </section>
 <nav class="trail" aria-label="Sections and filters">
@@ -208,12 +218,14 @@ body{padding-bottom:calc(78px + env(safe-area-inset-bottom))}body.locked .tabs{d
 
   <div class="tab" id="t-plan" hidden>
     <div class="panel phero" id="pnow"></div>
+    <div class="panel"><div class="dhead"><h2 id="pfixH">Fixed every month</h2><button class="chip" id="fixAdd">+ Add</button></div>
+      <p class="tag hint2">Paid every month whatever happens. Kept out of the budgets below, so nothing counts twice. Tap one to change it.</p><div id="pfix"></div></div>
     <div class="panel"><div class="dhead"><h2 id="pbudH">Monthly budgets</h2><span class="tag">Tap a row to change it</span></div><div id="pbud"></div></div>
     <div class="panel"><h2>Monthly plan: pay → spending → savings</h2>
       <label class="field" for="pinc">Your monthly take-home pay (₹)</label>
       <div class="tools"><input id="pinc" type="number" inputmode="numeric" min="0" step="1000" placeholder="e.g. 150000"></div>
       <div id="pflow"></div></div>
-    <p class="note">Budgets and pay are saved on this phone only and kept through every update. Suggested amounts are your average of the last 6 full months, rounded up to ₹500.</p>
+    <p class="note">Pay and fixed payments come from what you told Claude and reach every phone, encrypted. Budgets, and any change you make here, are saved on this phone and kept through every update. Suggested amounts are your average of the last 6 full months, rounded up to ₹500.</p>
   </div>
 
   <div class="tab" id="t-spending" hidden>
@@ -612,21 +624,27 @@ document.addEventListener('click', e => {
 }, true);
 // ---- Plan: a monthly budget per category, this month's pace, and pay → spending → savings.
 // Saved on this phone (localStorage 'cfoPlan' = {b: {category: ₹ a month}, income}); data updates never touch it. ----
-let PLAN = { b: {}, income: 0 };
-try { const v = JSON.parse(localStorage.getItem('cfoPlan') || 'null'); if (v && v.b) PLAN = { b: v.b, income: +v.income || 0 }; } catch {}
+// DEF = pay and fixed payments he gave Claude, carried inside the encrypted data file (d.plan); this phone's own edits win.
+let PLAN = { b: {}, income: 0, fixed: null }, DEF = {};
+try { const v = JSON.parse(localStorage.getItem('cfoPlan') || 'null'); if (v && v.b) PLAN = { b: v.b, income: +v.income || 0, fixed: Array.isArray(v.fixed) ? v.fixed : null }; } catch {}
+const fixedList = () => PLAN.fixed || DEF.fixed || [], incomeV = () => PLAN.income || +DEF.income || 0;
 const savePlan = () => { try { localStorage.setItem('cfoPlan', JSON.stringify(PLAN)); } catch {} };
 const PPL = 'Family & people', up500 = v => Math.ceil(v / 500) * 500;
 function planData() {
   const now = new Date(), cur = curM(), pm = cur || months.at(-1) || '01', mi = +pm, dim = new Date(+YEAR, mi, 0).getDate();
   const live = cur === pm, day = live ? now.getDate() : dim, last6 = fullM.filter(m => m !== pm).slice(-6), prev = last6.at(-1);
-  const out = outOf(all), C = {};
-  for (const t of out) { if (grp(t) === 'emi') continue; const m = t.d.slice(5, 7), o = C[t.cat] ||= { cat: t.cat, now: 0, hist: 0, prev: 0 };
+  const out = outOf(all), C = {}, FX = fixedList().map(f => ({ n: f.n, amt: +f.amt || 0, match: f.match || '', k: keyOf(f.match), now: 0, last: '' }));
+  for (const t of out) { if (grp(t) === 'emi') continue; const m = t.d.slice(5, 7);
+    // A payment that matches a fixed item is that item, not budget spending.
+    const fx = FX.find(f => f.k && keyOf(t.who + ' ' + t.acct).includes(f.k));
+    if (fx) { if (m === pm) { fx.now -= t.amt; if (t.d > fx.last) fx.last = t.d; } continue; }
+    const o = C[t.cat] ||= { cat: t.cat, now: 0, hist: 0, prev: 0 };
     if (m === pm) o.now -= t.amt; else if (last6.includes(m)) { o.hist -= t.amt; if (m === prev) o.prev -= t.amt; } }
   for (const c of Object.keys(PLAN.b)) C[c] ||= { cat: c, now: 0, hist: 0, prev: 0 };
   const L = Object.values(C).map(o => ({ ...o, usual: last6.length ? o.hist / last6.length : o.now, bud: +PLAN.b[o.cat] || 0 }));
   const lend = group(out.filter(t => t.cat === 'EMI & loans' && fullM.slice(-2).includes(t.d.slice(5, 7))), 'who');
   const emi = lend.reduce((s, g) => s + median(g.amts), 0), emiNow = sum(out.filter(t => t.cat === 'EMI & loans' && t.d.slice(5, 7) === pm));
-  return { pm, dim, day, live, L, emi, emiNow, f: day / dim };
+  return { pm, dim, day, live, L, emi, emiNow, FX, f: day / dim };
 }
 // ok = within today's share of the budget, warn = ahead of pace, over = past the budget
 const pace = (spent, bud, f) => spent > bud ? 'over' : spent > bud * Math.min(1, f + .1) ? 'warn' : 'ok';
@@ -663,17 +681,23 @@ function plan() {
       return `<button class="prow ${s}" data-bud="${esc(o.cat)}"><span><b>${esc(o.cat)}</b><span class="st">${paceTxt[s]}</span></span><span class="num"><b>${inr(o.now)}</b> <span class="tag">of ${inr(o.bud)}</span></span>${meter(o.now, o.bud, P.f, true)}<small>${o.bud - o.now >= 0 ? inr(o.bud - o.now) + ' left' : inr(o.now - o.bud) + ' over'} · usual ${inr(o.usual)} a month</small></button>`; }).join('')
     + (nb.length ? `<p class="tag" style="margin:14px 0 2px">${B.length ? 'No budget yet. Tap to add one.' : 'Average of the last 6 full months. Tap one to give it a budget.'}</p>` + nb.map(o =>
       `<button class="prow" data-bud="${esc(o.cat)}"><span>${esc(o.cat)}</span><span class="num">${inr(o.now)} <span class="tag">this month</span></span><small>usual ${inr(o.usual)} a month · + set budget</small></button>`).join('') : '');
+  // Fixed every month: EMIs from the alerts, plus the fixed payments
+  const fixT = P.FX.reduce((s, f) => s + f.amt, 0);
+  $('#pfixH').textContent = `Fixed every month: ${inr(fixT + P.emi)}`;
+  $('#pfix').innerHTML = `<div class="flow"><div class="fl"><span>Loan EMIs<span class="tag">${P.emiNow ? `${inr(P.emiNow)} paid in ${mon}` : 'from your bank alerts'}</span></span><b class="num">${inr(P.emi)}</b></div>` +
+    P.FX.map((f, i) => `<button class="fl" data-fix="${i}"><span>${esc(f.n)}<span class="tag">${f.now ? `${f.now >= f.amt * .95 ? '✓ paid' : 'part paid'} ${inr(f.now)} on ${dt(f.last)}` : f.k ? `not seen in ${mon} yet` : 'not in the alert emails'} · ✎</span></span><b class="num">${inr(f.amt)}</b></button>`).join('') + '</div>';
   // Pay → spending → savings
-  const inc = PLAN.income, ppl = (P.L.find(o => o.cat === PPL) || {}), pplPlan = ppl.bud || ppl.usual || 0;
+  const inc = incomeV(), ppl = (P.L.find(o => o.cat === PPL) || {}), pplPlan = ppl.bud || ppl.usual || 0;
   const dayPlan = B.filter(o => o.cat !== PPL).reduce((s, o) => s + o.bud, 0) || P.L.filter(o => o.cat !== PPL).reduce((s, o) => s + o.usual, 0);
-  const save = inc - P.emi - pplPlan - dayPlan, rate = inc ? save / inc : 0;
+  const save = inc - P.emi - fixT - pplPlan - dayPlan, rate = inc ? save / inc : 0;
   if (document.activeElement !== $('#pinc')) $('#pinc').value = inc || '';
   const seg = (v, c) => inc && v > 0 ? `<i style="width:${Math.min(100, v / inc * 100).toFixed(1)}%;background:${c}"></i>` : '';
-  $('#pflow').innerHTML = inc ? `<div class="fbar">${seg(P.emi, 'var(--ink)')}${seg(dayPlan, 'var(--acc)')}${seg(pplPlan, 'var(--clay)')}${seg(save, 'var(--good)')}</div>
+  $('#pflow').innerHTML = inc ? `<div class="fbar">${seg(P.emi, 'var(--ink)')}${seg(fixT, 'var(--mut)')}${seg(dayPlan, 'var(--acc)')}${seg(pplPlan, 'var(--clay)')}${seg(save, 'var(--good)')}</div>
     <div class="flow"><div class="fl"><span>Take-home pay</span><b class="num">${inr(inc)}</b></div>
-    <div class="fl"><span>Loan EMIs (fixed)</span><b class="num">− ${inr(P.emi)}</b></div>
+    <div class="fl"><span>Loan EMIs</span><b class="num">− ${inr(P.emi)}</b></div>
+    ${fixT ? `<div class="fl"><span>Fixed payments<span class="tag">${P.FX.map(f => esc(f.n)).join(', ')}</span></span><b class="num">− ${inr(fixT)}</b></div>` : ''}
     <div class="fl"><span>Everyday spending ${B.some(o => o.cat !== PPL) ? 'budget' : '(usual)'}</span><b class="num">− ${inr(dayPlan)}</b></div>
-    <div class="fl"><span>Sent to people ${ppl.bud ? 'budget' : '(usual)'}</span><b class="num">− ${inr(pplPlan)}</b></div>
+    <div class="fl"><span>${fixT ? 'Other money' : 'Money'} sent to people ${ppl.bud ? 'budget' : '(usual)'}</span><b class="num">− ${inr(pplPlan)}</b></div>
     <div class="fl ${save >= 0 ? 'save' : 'neg'}"><span><b>${save >= 0 ? 'Left to save' : 'Short by'}</b> · ${Math.round(Math.abs(rate) * 100)}% of pay</span><b class="num">${inr(save)}</b></div></div>
     <p class="note">${save < 0 ? 'The plan spends more than you take home. Lower a budget above until this turns green.' : rate < .2 ? `A common aim is to save at least 20% of take-home pay (${inr(inc * .2)} here). Trimming a budget above raises this.` : 'You are saving at least 20% of take-home pay on this plan.'}</p>`
     : `<p class="tag">Salary is not in the alert emails. Add your take-home pay to see what this plan leaves you to save.</p>`;
@@ -695,6 +719,20 @@ $('#budSug').addEventListener('click', e => { const c = e.target.closest('[data-
 $('#budSave').addEventListener('click', () => { const v = Math.round(+$('#budIn').value); if (v > 0) PLAN.b[budCat] = v; else delete PLAN.b[budCat]; savePlan(); $('#budDlg').close(); plan(); });
 $('#budDel').addEventListener('click', () => { delete PLAN.b[budCat]; savePlan(); $('#budDlg').close(); plan(); });
 $('#budCancel').addEventListener('click', () => $('#budDlg').close());
+let fixI = -1;
+function openFix(i) {
+  const f = fixedList()[i] || { n: '', amt: '', match: '' }; fixI = i;
+  $('#fixN').value = f.n || ''; $('#fixA').value = f.amt || ''; $('#fixM').value = f.match || ''; $('#fixDel').hidden = i < 0; $('#fixDlg').showModal();
+}
+$('#fixAdd').addEventListener('click', () => openFix(-1));
+document.addEventListener('click', e => { const b = e.target.closest('[data-fix]'); if (b) openFix(+b.dataset.fix); });
+$('#fixSave').addEventListener('click', () => {
+  const L = fixedList().map(f => ({ n: f.n, amt: +f.amt || 0, match: f.match || '' }));
+  const f = { n: $('#fixN').value.trim().slice(0, 40) || 'Fixed payment', amt: Math.max(0, Math.round(+$('#fixA').value || 0)), match: $('#fixM').value.trim().slice(0, 40) };
+  if (fixI < 0) L.push(f); else L[fixI] = f; PLAN.fixed = L; savePlan(); $('#fixDlg').close(); plan();
+});
+$('#fixDel').addEventListener('click', () => { PLAN.fixed = fixedList().filter((_, i) => i !== fixI); savePlan(); $('#fixDlg').close(); plan(); });
+$('#fixCancel').addEventListener('click', () => $('#fixDlg').close());
 $('#pinc').addEventListener('change', e => { PLAN.income = Math.max(0, Math.round(+e.target.value || 0)); savePlan(); plan(); });
 
 // ---- Install button (Android shows the real prompt; iPhone gets the steps) ----
@@ -736,7 +774,7 @@ async function decrypt(doc, key) {
 }
 const getKey = () => { try { return localStorage.getItem('cfoKey') || ''; } catch { return ''; } };
 function show(d) {
-  at = d.at; rawMails = d.mails || []; all = build(rawMails);
+  at = d.at; rawMails = d.mails || []; DEF = d.plan || {}; all = build(rawMails);
   months = [...new Set(all.map(t => t.d.slice(5, 7)))].sort();
   const now = new Date(), cur = now.getFullYear() === +YEAR ? String(now.getMonth() + 1).padStart(2, '0') : '';
   fullM = months.filter(m => m !== cur);
