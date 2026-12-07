@@ -164,6 +164,11 @@ details.fold>summary::-webkit-details-marker{display:none}details.fold>summary::
 .morelist b{display:block;font-size:16px}.morelist span{color:var(--mut);font-size:13px}
 .backbtn{border:0;background:none;color:var(--acc);font-weight:600;padding:8px 0;min-height:40px}
 footer .note{font-size:12px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.leadrow{flex-wrap:wrap;gap:8px 12px}.msel{order:-1;flex-basis:100%}
+.msel select{appearance:none;-webkit-appearance:none;min-height:40px;padding:0 38px 0 16px;border-radius:999px;border:1px solid rgb(255 255 255/.35);background:rgb(255 255 255/.12) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23fff' stroke-width='2' fill='none'/%3E%3C/svg%3E") no-repeat right 14px center;color:#fff;font:inherit;font-weight:700;font-size:15px}
+.msel select option{color:#141210;background:#fff}
+body.locked .msel{display:none}
 .upbtn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 22px;border-radius:999px;background:var(--ink);color:var(--bg);font-weight:700;cursor:pointer}
 .brow .chev{display:inline-block;color:var(--mut);transition:transform .15s;margin-left:4px}.brow.on .chev{transform:rotate(90deg)}
 .bdet{margin:2px 0 10px 10px;padding:6px 0 6px 12px;border-left:3px solid var(--acc2)}.bdet .row{padding:6px 6px}.bdet .row .bar{height:5px}
@@ -190,7 +195,7 @@ svg.pacec{display:block;width:100%;height:auto;overflow:visible}
   <div class="hero">
   <div class="brand"><img src="icons/icon-192.png" alt="" width="40" height="40"><span>Personal CFO</span></div>
   <h1 id="head">Personal CFO</h1>
-  <div class="leadrow"><p class="sub" id="lead">Loading your bank and card alerts…</p><button id="phoneBtn" class="phone" hidden>Install app</button></div>
+  <div class="leadrow"><label class="msel"><span class="sr">Month</span><select id="mSel" aria-label="Month to show"></select></label><p class="sub" id="lead">Loading your bank and card alerts…</p><button id="phoneBtn" class="phone" hidden>Install app</button></div>
   </div>
   <div class="update" id="upd" hidden><span>New version ready.</span><button id="updBtn">Refresh</button></div>
   <dialog id="phoneDlg" aria-labelledby="phoneH">
@@ -479,7 +484,11 @@ const set = (k, v) => { S[k] = S[k] === v ? '' : v; if (k === 'g') { S.c = ''; S
 
 function render() {
   const base = outOf(pick('mgcw')), dayAll = base.filter(t => grp(t) === 'day');
-  $('#head').textContent = `About ${inr(perMonth(dayAll))} a month on everyday spending`;
+  $('#head').textContent = S.m ? `${mName(S.m)}${S.m === curM() ? ' so far' : ''}: ${inr(sum(dayAll.filter(t => t.d.slice(5, 7) === S.m)))} on everyday spending`
+    : `About ${inr(perMonth(dayAll))} a month on everyday spending`;
+  // Month drop-down: newest first, then the whole year.
+  $('#mSel').innerHTML = months.slice().reverse().map(m => `<option value="${m}">${mName(m)} ${YEAR}${m === curM() ? ' (this month)' : ''}</option>`).join('') + `<option value="">Whole year ${YEAR}</option>`;
+  $('#mSel').value = S.m;
   $('#lead').textContent = `Updated ${at ? new Date(at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—'}`;
   const inM = L => S.m ? L.filter(t => t.d.slice(5, 7) === S.m) : L;
   const k = Object.entries(GROUPS).map(([g, [label, col]]) => { const L = base.filter(t => grp(t) === g), v = sum(inM(L)), avg = perMonth(L);
@@ -495,7 +504,6 @@ function render() {
 function trail() {
   const parts = [`<button class="crumb" data-reset="1">${YEAR}</button>`];
   if (S.a) parts.push(`<button class="crumb f" data-k="a" data-v="${esc(S.a)}">${esc(S.a)}</button>`);
-  if (S.m) parts.push(`<button class="crumb f" data-k="m" data-v="${S.m}">${mName(S.m)}</button>`);
   if (S.g) parts.push(`<button class="crumb f" data-k="g" data-v="${S.g}">${GROUPS[S.g][0]}</button>`);
   if (S.c) parts.push(`<button class="crumb f" data-k="c" data-v="${esc(S.c)}">${esc(S.c)}</button>`);
   if (S.w) parts.push(`<button class="crumb f" data-k="w" data-v="${esc(S.w)}">${esc(S.w)}</button>`);
@@ -524,7 +532,10 @@ function draw() {
     if (b.all && (!small || S.m === m)) g += `<text x="${x + bw / 2}" y="${y(b.all) - 6}" text-anchor="middle" font-size="13" fill="var(--ink)" opacity="${op}">${short(b.all)}</text>`;
     g += `<rect class="hit" data-m="${m}" x="${pl + i * step}" y="0" width="${step}" height="${H}"><title>${mName(m)}: ${inr(b.all)}</title></rect>`;
   });
-  if (avg) g = `<line x1="0" x2="${W}" y1="${y(avg)}" y2="${y(avg)}" stroke="var(--mut)" stroke-dasharray="3 4"/><text x="${W - 4}" y="${y(avg) - 6}" text-anchor="end" font-size="13" fill="var(--mut)">usual ${short(avg)}</text>` + g;
+  // Put the "usual" label on the side away from the picked month, so the two labels never overlap.
+  const lft = S.m && months.indexOf(S.m) >= n / 2;
+  if (avg) g = `<line x1="0" x2="${W}" y1="${y(avg)}" y2="${y(avg)}" stroke="var(--mut)" stroke-dasharray="3 4"/>` + g
+    + `<text x="${lft ? 4 : W - 4}" y="${y(avg) - 6}" text-anchor="${lft ? 'start' : 'end'}" font-size="13" fill="var(--mut)" paint-order="stroke" stroke="var(--panel)" stroke-width="4" pointer-events="none">usual ${short(avg)}</text>`;
   s.innerHTML = `<line x1="0" x2="${W}" y1="${H - pb}" y2="${H - pb}" stroke="var(--line)"/>` + g;
   const what = S.w || S.c || (S.g ? GROUPS[S.g][0] : 'Money out');
   $('#chartH').textContent = `${what} by month`;
@@ -751,7 +762,7 @@ document.addEventListener('click', e => {
   if (el.dataset.tab) { S.tab = el.dataset.tab; tabs(); draw(); return scrollTo({ top: S.tab === 'overview' ? 0 : document.querySelector('.trail').nextElementSibling.getBoundingClientRect().top + scrollY - 8 }); }
   if (el.dataset.go) S.tab = el.dataset.go;
   if (el.dataset.card) return set('a', el.dataset.card);
-  if (el.dataset.reset) { Object.assign(S, { m: '', g: '', c: '', w: '', a: '' }); shown = 100; return render(); }
+  if (el.dataset.reset) { Object.assign(S, { g: '', c: '', w: '', a: '' }); shown = 100; return render(); } // the month stays as picked
   if (el.dataset.k) return set(el.dataset.k, el.dataset.v);
   if (el.dataset.g) return set('g', el.dataset.g);
   if (el.dataset.m) return set('m', el.dataset.m);
@@ -972,6 +983,7 @@ async function decrypt(doc, key) {
   const aes = await crypto.subtle.importKey('raw', bits.slice(0, 32), { name: 'AES-CBC' }, false, ['decrypt']);
   return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-CBC', iv }, aes, ct)));
 }
+$('#mSel').addEventListener('change', e => { S.m = e.target.value; shown = 100; render(); });
 const getKey = () => { try { return localStorage.getItem('cfoKey') || ''; } catch { return ''; } };
 
 // ---- Statements: read on this phone, matched against the alerts so nothing counts twice ----
@@ -1112,6 +1124,7 @@ function dataTab() {
 function show(d) {
   at = d.at; rawMails = d.mails || []; DEF = d.plan || {}; PPLC = new Set(fixedList().filter(f => f.ppl).map(fixCat)); all = build(rawMails);
   setMonths();
+  if (!show.done) { S.m = curM() && months.includes(curM()) ? curM() : months.at(-1) || ''; show.done = true; } // open on this month
   $('#lock').hidden = true; document.body.classList.remove('locked');
   render();
 }
