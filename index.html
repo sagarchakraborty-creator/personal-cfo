@@ -169,6 +169,9 @@ footer .note{font-size:12px}
 .msel select{appearance:none;-webkit-appearance:none;min-height:40px;padding:0 38px 0 16px;border-radius:999px;border:1px solid rgb(255 255 255/.35);background:rgb(255 255 255/.12) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23fff' stroke-width='2' fill='none'/%3E%3C/svg%3E") no-repeat right 14px center;color:#fff;font:inherit;font-weight:700;font-size:15px}
 .msel select option{color:#141210;background:#fff}
 body.locked .msel{display:none}
+.okt{color:var(--good);font-weight:700}.bad{color:var(--acc);font-weight:700}
+.stf{display:block}.stf>summary{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;list-style:none;cursor:pointer}.stf>summary::-webkit-details-marker{display:none}
+.rec .fl{padding:6px 0}.rec .fl:nth-last-child(2) b{text-decoration:underline}
 .upbtn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 22px;border-radius:999px;background:var(--ink);color:var(--bg);font-weight:700;cursor:pointer}
 .brow .chev{display:inline-block;color:var(--mut);transition:transform .15s;margin-left:4px}.brow.on .chev{transform:rotate(90deg)}
 .bdet{margin:2px 0 10px 10px;padding:6px 0 6px 12px;border-left:3px solid var(--acc2)}.bdet .row{padding:6px 6px}.bdet .row .bar{height:5px}
@@ -324,7 +327,7 @@ svg.pacec{display:block;width:100%;height:auto;overflow:visible}
     <div class="panel"><h2>Add a statement</h2>
       <p class="sub" style="margin-top:0">HDFC bank or any credit card statement. It is read on this phone only and never uploaded.</p>
       <label class="phone upbtn" for="stFile">Choose file</label><input id="stFile" type="file" accept=".pdf,.csv,.txt,.xls,.xlsx,application/pdf,text/csv" hidden>
-      <p class="tag" style="margin-top:10px">Bank: NetBanking → Accounts → Statement → download as PDF, Excel or Delimited. Card: the monthly statement PDF from the email.</p>
+      <p class="tag" style="margin-top:10px">Bank: NetBanking → Accounts → Statement → download as PDF, Excel or Delimited. Card: open the statement email on your phone, save the PDF, then choose it here and type its password when asked. Each statement is checked: opening balance + money in − money out must equal the closing balance (card: previous balance + spends − payments = total due).</p>
       <p class="note" id="stMsg"></p>
       <div id="stList"></div></div>
     <div class="panel"><h2>Duplicate check</h2><div id="chk"></div></div>
@@ -1004,14 +1007,59 @@ function fromTable(R) {
   if (h < 0) return [];
   const H = R[h].map(c => String(c || '').toLowerCase()), col = re => H.findIndex(c => re.test(c));
   const cd = (() => { const i = H.findIndex(c => /date/.test(c) && !/value/.test(c)); return i < 0 ? col(/date/) : i; })();
-  const cn = col(/narration|description|particulars|details|remarks|transaction/), cw = col(/debit|withdraw/), cc = col(/credit|deposit/), ca = col(/amount/), ct = col(/dr\s*\/\s*cr|cr\s*\/\s*dr|type/);
+  const cn = col(/narration|description|particulars|details|remarks|transaction/), cw = col(/debit|withdraw/), cc = col(/credit|deposit/), ca = col(/amount/), ct = col(/dr\s*\/\s*cr|cr\s*\/\s*dr|type/), cb = col(/closing|balance/);
   const out = [];
   for (const r of R.slice(h + 1)) { const d = pDate(r[cd]); if (!d) continue;
     let amt = NaN; const w = pNum(r[cw]), c = pNum(r[cc]);
     if (cw >= 0 && w > 0) amt = -w; else if (cc >= 0 && c > 0) amt = c;
     else if (ca >= 0) { const a = pNum(r[ca]); if (a) amt = /cr/i.test(String(r[ct] ?? '') + String(r[ca])) ? Math.abs(a) : -Math.abs(a); }
-    if (!isNaN(amt) && amt) out.push({ d, amt, desc: String(r[cn] || '').replace(/\s+/g, ' ').trim() }); }
+    const bal = cb >= 0 ? pNum(r[cb]) : NaN;
+    if (!isNaN(amt) && amt) out.push({ d, amt, desc: String(r[cn] || '').replace(/\s+/g, ' ').trim(), ...(isNaN(bal) ? {} : { bal }) }); }
   return out;
+}
+// Statement summary figures: opening / previous balance, closing balance / total due, and debit and credit totals.
+// Works for "Label 1,234.00" on one line and for a header row of labels with the figures on the next line.
+const LAB = [['open', /(opening|previous)\s*(statement\s*)?bal(ance)?|balance b\/f/i], ['dr', /purchases?\s*(\/|&|and)?\s*(other\s*)?debits?|total debits?|\bdebits\b/i],
+  ['cr', /payments?\s*(\/|&|and)?\s*(other\s*)?credits?|total credits?|\bcredits\b/i], ['fin', /finance charges?/i], ['close', /total\s*(amount\s*)?dues?|closing\s*bal(ance)?|balance c\/f/i]];
+function summary(lines, card) {
+  const st = {}, val = s => card && /cr\b/i.test(s) ? -Math.abs(pNum(s)) : Math.abs(pNum(s));
+  lines.forEach((raw, i) => { const l = raw.replace(/\s+/g, ' ');
+    if (/narration|description|particulars|transaction details/i.test(l) || pDate(l)) return; // the table's own header and its lines
+    const hits = LAB.map(([k, re]) => { const m = l.match(re); return m ? { k, end: m.index + m[0].length, at: m.index } : null; }).filter(Boolean).sort((a, b) => a.at - b.at);
+    if (!hits.length) return;
+    const a = [...l.matchAll(AMT)];
+    if (hits.length >= 2 && a.length < hits.length) {
+      for (const nx of lines.slice(i + 1, i + 4)) { if (pDate(nx)) break; const v = nx.match(AMT) || []; if (v.length >= hits.length) { hits.forEach((h, j) => { st[h.k] ??= val(v[j]); }); return; } }
+      return; }
+    for (const h of hits) { const m = a.find(x => x.index >= h.end); if (m) st[h.k] ??= val(m[0]); }
+  });
+  return st;
+}
+// Reconcile: opening + money in − money out must equal the closing balance (card: previous balance + spends − payments = total due).
+function recon(rows, st, card, acct, to) {
+  const inn = rows.reduce((s, r) => s + (r.amt > 0 ? r.amt : 0), 0), out = rows.reduce((s, r) => s - (r.amt < 0 ? r.amt : 0), 0);
+  let open = st.open ?? null, close = st.close ?? null;
+  const wb = rows.filter(r => r.bal != null);
+  if (!card && wb.length && rows[0].bal != null) { open ??= rows[0].bal - rows[0].amt; close ??= wb.at(-1).bal; }
+  // Line by line: each balance should be the one before plus this line. A break points at a misread line.
+  const breaks = []; for (let i = 1; i < rows.length; i++) { const p = rows[i - 1], r = rows[i]; if (p.bal != null && r.bal != null && Math.abs(p.bal + r.amt - r.bal) > .5) breaks.push(r); }
+  const calc = open == null ? null : card ? open + out - inn : open + inn - out, diff = close == null || calc == null ? null : close - calc;
+  const bill = card ? bills.find(b => b.acct === acct && Math.abs(dayN(b.d) - dayN(to)) <= 12) : null;
+  return { open, close, inn, out, calc, diff, nIn: rows.filter(r => r.amt > 0).length, nOut: rows.filter(r => r.amt < 0).length,
+    stDr: st.dr ?? null, stCr: st.cr ?? null, breaks: breaks.length, brk: breaks.slice(0, 3).map(r => `${dt(r.d)} ${r.desc.slice(0, 30)} ${inr(r.amt, 2)}`),
+    bill: bill ? bill.amt : null, ok: diff != null && Math.abs(diff) < 1 && !breaks.length };
+}
+function recHtml(R, card) {
+  if (R.open == null || R.close == null) return `<ul class="chkl"><li class="chk">Could not find the ${card ? 'previous balance and total due' : 'opening and closing balance'} in this file, so it cannot be reconciled. Read: ${inr(R.out, 2)} out, ${inr(R.inn, 2)} in.</li></ul>`;
+  const fl = (a, b, c = '') => `<div class="fl ${c}"><span>${a}</span><b class="num">${b}</b></div>`;
+  return `<div class="flow rec">${fl(card ? 'Previous balance' : 'Opening balance', inr(R.open, 2))}
+    ${card ? fl(`+ Spends and charges (${R.nOut})`, inr(R.out, 2)) + fl(`− Payments and refunds (${R.nIn})`, inr(R.inn, 2)) : fl(`+ Money in (${R.nIn})`, inr(R.inn, 2)) + fl(`− Money out (${R.nOut})`, inr(R.out, 2))}
+    ${fl('= Works out to', inr(R.calc, 2))}${fl(card ? 'Total due on the statement' : 'Closing balance on the statement', inr(R.close, 2))}
+    ${fl(R.ok ? '✓ Reconciles' : Math.abs(R.diff) < 1 ? '✓ Totals agree' : '! Difference', inr(R.diff, 2), Math.abs(R.diff) < 1 ? 'save' : 'neg')}</div>
+    <ul class="chkl">${R.stDr != null ? `<li class="${Math.abs(R.stDr - R.out) < 1 ? 'okk' : 'chk'}">Statement debit total ${inr(R.stDr, 2)} · lines read ${inr(R.out, 2)}</li>` : ''}
+    ${R.stCr != null ? `<li class="${Math.abs(R.stCr - R.inn) < 1 ? 'okk' : 'chk'}">Statement credit total ${inr(R.stCr, 2)} · lines read ${inr(R.inn, 2)}</li>` : ''}
+    ${R.breaks ? `<li class="chk">${R.breaks} line(s) where the running balance does not follow, e.g. ${R.brk.map(esc).join('; ')}</li>` : (R.open != null && !card ? '<li class="okk">Running balance follows line by line</li>' : '')}
+    ${R.bill != null ? `<li class="${Math.abs(R.bill - R.close) < 1 ? 'okk' : 'chk'}">CRED bill email for this card: ${inr(R.bill, 2)}</li>` : ''}</ul>`;
 }
 const csvRows = t => t.split(/\r?\n/).map(l => { const o = []; let c = '', q = false; for (const ch of l) { if (ch === '"') q = !q; else if (ch === ',' && !q) { o.push(c.trim()); c = ''; } else c += ch; } o.push(c.trim()); return o; });
 // PDF: rebuild text lines, then read lines that start with a date. Bank statements end each line with the balance,
@@ -1025,10 +1073,10 @@ async function pdfLines(buf, password) {
   return lines;
 }
 const AMT = /(?:₹\s?)?-?\d{1,3}(?:,\d{2,3})*(?:,\d{3})?\.\d{2}(?:\s?(?:Cr|Dr|CR|DR)\b)?|(?:₹\s?)?-?\d+\.\d{2}(?:\s?(?:Cr|Dr|CR|DR)\b)?/g;
-function fromLines(lines, card) {
-  const out = []; let bal = null, last = null;
+function fromLines(lines, card, open) {
+  const out = []; let bal = open ?? null, last = null;
   for (const raw of lines) { const l = raw.replace(/\s+/g, ' ').trim();
-    if (/opening balance/i.test(l)) { const a = l.match(AMT); if (a) bal = pNum(a.at(-1)); continue; }
+    if (/opening balance/i.test(l)) { const a = l.match(AMT); if (a && bal === null) bal = pNum(a.at(-1)); continue; }
     const d = pDate(l);
     if (!d) { if (last && !l.match(AMT) && l.length < 60 && !/page|statement|balance|total|date/i.test(l)) { last.desc += ' ' + l; last = null; } continue; }
     // Drop the leading date and any value dates before looking for amounts (so 07.12.26 is never read as money).
@@ -1037,29 +1085,36 @@ function fromLines(lines, card) {
     if (!a.length) continue;
     const desc = rest.replace(AMT, ' ').replace(/\b\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}\b/g, ' ').replace(/\s+/g, ' ').trim();
     if (/opening|closing|balance b\/f|total/i.test(desc)) continue;
-    let amt;
+    let amt, rb = null;
     if (!card && a.length >= 2) { const b = pNum(a.at(-1)), v = Math.abs(pNum(a.at(-2)));
-      amt = bal !== null && Math.abs(Math.abs(b - bal) - v) < 1 ? Math.sign(b - bal) * v : /\b(cr|credit|salary|refund|reversal|interest|neft cr|imps cr)\b/i.test(desc) ? v : -v; bal = b; }
+      amt = bal !== null && Math.abs(Math.abs(b - bal) - v) < 1 ? Math.sign(b - bal) * v : /\b(cr|credit|salary|refund|reversal|interest|neft cr|imps cr)\b/i.test(desc) ? v : -v; bal = b; rb = b; }
     else { const s = a[0]; amt = /cr\b/i.test(s) ? Math.abs(pNum(s)) : -Math.abs(pNum(s)); }
-    if (amt) out.push(last = { d, amt, desc });
+    if (amt) out.push(last = rb === null ? { d, amt, desc } : { d, amt, desc, bal: rb });
   }
   return out;
 }
+// A card statement talks about dues and a credit limit; a bank statement does not.
+const isCardText = t => /credit card|card no|card number/i.test(t) && /total dues|total amount due|minimum (amount )?due|payment due date|credit limit/i.test(t);
 let stPending = null, stBuf = null, stName = '';
 async function readStatement(password) {
   const isPdf = /\.pdf$/i.test(stName), isX = /\.xlsx?$/i.test(stName);
   let rows = [], text = '';
   if (isPdf) { const lines = await pdfLines(stBuf, password); text = lines.join('\n');
-    const card = /credit card|card number|minimum amount due|total amount due/i.test(text) && !/closing balance|opening balance/i.test(text);
-    rows = fromLines(lines, card); return { rows, text, card }; }
-  if (isX) { await loadJS(XLSXJS); const wb = XLSX.read(stBuf, { type: 'array' }), R = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' });
-    text = R.map(r => r.join(' ')).join('\n'); rows = fromTable(R); }
-  else { text = new TextDecoder().decode(stBuf); rows = fromTable(csvRows(text)); }
-  return { rows, text, card: /credit card|card no/i.test(text) && !/closing balance/i.test(text) };
+    const card = isCardText(text), st = summary(lines, card);
+    rows = fromLines(lines, card, card ? null : st.open); return { rows, text, card, st }; }
+  let R;
+  if (isX) { await loadJS(XLSXJS); const wb = XLSX.read(stBuf, { type: 'array' }); R = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' }); }
+  else R = csvRows(new TextDecoder().decode(stBuf));
+  // Cells joined with " | " so each number stays whole for the summary reader.
+  const lines = R.map(r => r.map(c => String(c ?? '').trim()).filter(Boolean).join(' | ')); text = lines.join('\n'); rows = fromTable(R);
+  const card = isCardText(text);
+  return { rows, text, card, st: summary(lines, card) };
 }
 const knownAccts = () => [...new Set([...all.map(t => t.acct), ...bills.map(b => b.acct), ...STMT.files.map(f => f.acct)])].filter(Boolean);
 function previewStatement(res) {
-  const { rows, text, card } = res; stPending = null;
+  const { text, card, st } = res; stPending = null;
+  // Keep the statement's own order, oldest first, so the running balance can be followed.
+  const rows = res.rows.length > 1 && res.rows[0].d > res.rows.at(-1).d ? res.rows.slice().reverse() : res.rows;
   if (!rows.length) { $('#stBody').innerHTML = '<p class="note">No entries could be read from this file. Try the Excel or Delimited (CSV) download instead.</p>'; $('#stSave').hidden = true; return; }
   // Which account: masked numbers in the file (XX2416, ****9926) against the accounts already known.
   const masks = [...text.matchAll(/(?:[xX*•]{2,}[\s-]?|\b\d{6,12})(\d{4})\b/g)].map(m => m[1]), acs = knownAccts();
@@ -1075,13 +1130,15 @@ function previewStatement(res) {
     for (const r of fresh) { const h = pool.find(t => !t.used && Math.abs(t.amt - r.amt) < 1 && Math.abs(dayN(t.d) - dayN(r.d)) <= 1); if (h) { h.used = 1; inAlerts++; } }
     const nw = fresh.length - inAlerts, out = fresh.reduce((s, r) => s + (r.amt < 0 ? -r.amt : 0), 0), inn = fresh.reduce((s, r) => s + (r.amt > 0 ? r.amt : 0), 0);
     const repl = isCard ? bills.filter(b => b.acct === acct && b.d >= from && b.d <= addDays(to, 7)) : [];
-    $('#stSum').innerHTML = `<div class="facts" style="margin-top:12px"><div><b>${rows.length}</b><span>lines read, ${dt(from)} to ${dt(to)}</span></div>
+    const R = recon(rows, st || {}, isCard, acct, to);
+    $('#stSum').innerHTML = `<h3 style="margin:14px 0 4px">Reconciliation</h3>${recHtml(R, isCard)}<h3 style="margin:14px 0 0">Against your alerts</h3><div class="facts" style="margin-top:8px"><div><b>${rows.length}</b><span>lines read, ${dt(from)} to ${dt(to)}</span></div>
       <div><b>${inAlerts}</b><span>already in your alerts: kept once</span></div><div><b>${nw}</b><span>new, will be added</span></div>
       ${again ? `<div><b>${again}</b><span>added before: skipped</span></div>` : ''}${repl.length ? `<div><b>${repl.length}</b><span>card bill total(s) replaced by the item list</span></div>` : ''}</div>
       <p class="tag" style="margin-top:8px">Read: ${inr(out)} out · ${inr(inn)} in. Check a few lines below match the statement.</p>
       <div class="scroll"><table class="stack"><tbody>${rows.slice(0, 6).map(r => `<tr><td data-l="Date">${dt(r.d)}</td><td data-l="Details">${esc(r.desc.slice(0, 48))}</td><td data-l="Amount" class="num ${r.amt > 0 ? 'in' : ''}">${inr(r.amt, 2)}</td></tr>`).join('')}</tbody></table></div>`;
-    stPending = fresh.length ? { acct, kind: isCard ? 'card' : 'bank', from, to, rows: fresh } : null;
-    $('#stSave').hidden = !stPending; $('#stSave').textContent = nw ? `Add ${nw} new` : 'Add (only confirms alerts)';
+    stPending = fresh.length ? { acct, kind: isCard ? 'card' : 'bank', from, to, rows: fresh, rec: R } : null;
+    $('#stSave').hidden = !stPending;
+    $('#stSave').textContent = (nw ? `Add ${nw} new` : 'Add (only confirms alerts)') + (R.ok ? '' : ' anyway');
   };
   $('#stAcct').onchange = sumUp; $('#stCard').onchange = sumUp; sumUp();
 }
@@ -1096,7 +1153,7 @@ $('#stPwGo').addEventListener('click', () => openStatement($('#stPwIn').value));
 $('#stCancel').addEventListener('click', () => { stBuf = null; $('#stPwIn').value = ''; $('#stDlg').close(); });
 $('#stSave').addEventListener('click', () => {
   if (!stPending) return; const id = Date.now().toString(36), p = stPending;
-  STMT.files.push({ id, name: stName, acct: p.acct, kind: p.kind, from: p.from, to: p.to, added: new Date().toISOString().slice(0, 10), n: p.rows.length });
+  STMT.files.push({ id, name: stName, acct: p.acct, kind: p.kind, from: p.from, to: p.to, added: new Date().toISOString().slice(0, 10), n: p.rows.length, rec: p.rec });
   for (const r of p.rows) STMT.rows.push({ f: id, d: r.d, amt: r.amt, desc: r.desc });
   try { localStorage.setItem('cfoStmt', JSON.stringify(STMT)); $('#stMsg').textContent = `Added ${stName}.`; } catch { $('#stMsg').textContent = 'This phone is out of space for statements.'; }
   stBuf = null; $('#stPwIn').value = ''; $('#stDlg').close(); rebuild();
@@ -1105,7 +1162,8 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-strm
   const f = STMT.files.find(x => x.id === b.dataset.strm); if (!f || !confirm(`Remove ${f.name}? Its lines leave the app; the file on your phone is not touched.`)) return;
   STMT = { files: STMT.files.filter(x => x !== f), rows: STMT.rows.filter(r => r.f !== f.id) }; localStorage.setItem('cfoStmt', JSON.stringify(STMT)); rebuild(); });
 function dataTab() {
-  $('#stList').innerHTML = STMT.files.length ? `<h3 style="margin:16px 0 4px">Added on this phone</h3><div class="flow">` + STMT.files.map(f => `<div class="fl"><span>${esc(f.name)}<span class="tag">${esc(f.acct)} · ${dt(f.from)} to ${dt(f.to)} · ${f.n} lines</span></span><button class="chip" data-strm="${f.id}">Remove</button></div>`).join('') + '</div>' : '';
+  $('#stList').innerHTML = STMT.files.length ? `<h3 style="margin:16px 0 4px">Added on this phone</h3><div class="flow">` + STMT.files.map(f => { const R = f.rec || {}, st = R.ok ? '<span class="okt">✓ Reconciles</span>' : R.diff != null ? `<span class="bad">! Off by ${inr(R.diff, 2)}</span>` : '<span class="bad">! Not reconciled</span>';
+    return `<details class="fl stf"><summary><span>${esc(f.name)}<span class="tag">${esc(f.acct)} · ${dt(f.from)} to ${dt(f.to)} · ${st}</span></span><button class="chip" data-strm="${f.id}">Remove</button></summary>${f.rec ? recHtml(f.rec, f.kind === 'card') : ''}</details>`; }).join('') + '</div>' : '';
   // Same account, day, amount and place more than once: usually real (two teas), listed so they can be checked.
   const g = {}; for (const t of all) if (!t.bill) { const k = t.acct + '|' + t.d + '|' + t.amt + '|' + keyOf(t.who); (g[k] ||= []).push(t); }
   const rep = Object.values(g).filter(l => l.length > 1).sort((a, b) => Math.abs(b[0].amt) - Math.abs(a[0].amt));
