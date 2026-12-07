@@ -1113,7 +1113,9 @@ function pDate(s) {
   y = +y < 100 ? 2000 + +y : +y; if (+mo < 1 || +mo > 12 || +d < 1 || +d > 31) return '';
   return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
-const pNum = s => { const t = String(s ?? '').replace(/[₹,\s]|Rs\.?|INR/gi, '').replace(/(Cr|Dr)$/i, ''); return /^-?\d+(\.\d+)?$/.test(t) ? +t : NaN; };
+// Card statements mark a credit "Cr" (HDFC, ICICI) or "C" (SBI Card); a debit "Dr" or "D".
+const isCr = s => /(cr|c)\s*$/i.test(String(s).trim());
+const pNum = s => { const t = String(s ?? '').replace(/[₹,\s]|Rs\.?|INR/gi, '').replace(/(Cr|Dr|C|D)$/i, ''); return /^-?\d+(\.\d+)?$/.test(t) ? +t : NaN; };
 // Excel / CSV: find the header row, then the date, narration, debit, credit (or amount + Dr/Cr) columns.
 function fromTable(R) {
   const h = R.findIndex(r => r.some(c => /date/i.test(c)) && r.some(c => /narration|description|particulars|details|remarks|transaction/i.test(c)));
@@ -1133,9 +1135,9 @@ function fromTable(R) {
 // Statement summary figures: opening / previous balance, closing balance / total due, and debit and credit totals.
 // Works for "Label 1,234.00" on one line and for a header row of labels with the figures on the next line.
 const LAB = [['open', /(opening|previous)\s*(statement\s*)?bal(ance)?|balance b\/f/i], ['dr', /purchases?\s*(\/|&|and)?\s*(other\s*)?debits?|total debits?|\bdebits\b/i],
-  ['cr', /payments?\s*(\/|&|and)?\s*(other\s*)?credits?|total credits?|\bcredits\b/i], ['fin', /finance charges?/i], ['close', /total\s*(amount\s*)?dues?|closing\s*bal(ance)?|balance c\/f/i]];
+  ['cr', /payments?\s*(\/|&|and)?\s*(other\s*)?credits?|total credits?|\bcredits\b/i], ['fin', /finance charges?|fees?,?\s*(taxes?|charges?)|interest charges?/i], ['close', /total\s*(amount\s*)?dues?|total outstanding|closing\s*bal(ance)?|balance c\/f/i]];
 function summary(lines, card) {
-  const st = {}, val = s => card && /cr\b/i.test(s) ? -Math.abs(pNum(s)) : Math.abs(pNum(s));
+  const st = {}, val = s => card && isCr(s) ? -Math.abs(pNum(s)) : Math.abs(pNum(s));
   lines.forEach((raw, i) => { const l = raw.replace(/\s+/g, ' ');
     if (/narration|description|particulars|transaction details/i.test(l) || pDate(l)) return; // the table's own header and its lines
     const hits = LAB.map(([k, re]) => { const m = l.match(re); return m ? { k, end: m.index + m[0].length, at: m.index } : null; }).filter(Boolean).sort((a, b) => a.at - b.at);
@@ -1185,7 +1187,7 @@ async function pdfLines(buf, password) {
     rows.sort((a, b) => b.y - a.y); for (const r of rows) lines.push(r.its.sort((a, b) => a.transform[4] - b.transform[4]).map(i => i.str.trim()).join(' ')); }
   return lines;
 }
-const AMT = /(?:₹\s?)?-?\d{1,3}(?:,\d{2,3})*(?:,\d{3})?\.\d{2}(?:\s?(?:Cr|Dr|CR|DR)\b)?|(?:₹\s?)?-?\d+\.\d{2}(?:\s?(?:Cr|Dr|CR|DR)\b)?/g;
+const AMT = /(?:₹\s?)?-?\d{1,3}(?:,\d{2,3})*(?:,\d{3})?\.\d{2}(?:\s?(?:Cr|Dr|CR|DR|C|D)\b)?|(?:₹\s?)?-?\d+\.\d{2}(?:\s?(?:Cr|Dr|CR|DR|C|D)\b)?/g;
 function fromLines(lines, card, open) {
   const out = []; let bal = open ?? null, last = null;
   for (const raw of lines) { const l = raw.replace(/\s+/g, ' ').trim();
@@ -1201,7 +1203,7 @@ function fromLines(lines, card, open) {
     let amt, rb = null;
     if (!card && a.length >= 2) { const b = pNum(a.at(-1)), v = Math.abs(pNum(a.at(-2)));
       amt = bal !== null && Math.abs(Math.abs(b - bal) - v) < 1 ? Math.sign(b - bal) * v : /\b(cr|credit|salary|refund|reversal|interest|neft cr|imps cr)\b/i.test(desc) ? v : -v; bal = b; rb = b; }
-    else { const s = a[0]; amt = /cr\b/i.test(s) ? Math.abs(pNum(s)) : -Math.abs(pNum(s)); }
+    else { const s = a[0]; amt = isCr(s) ? Math.abs(pNum(s)) : -Math.abs(pNum(s)); }
     if (amt) out.push(last = rb === null ? { d, amt, desc } : { d, amt, desc, bal: rb });
   }
   return out;
@@ -1209,6 +1211,7 @@ function fromLines(lines, card, open) {
 // A card statement talks about dues and a credit limit; a bank statement does not.
 const isCardText = t => /credit card|card no|card number/i.test(t) && /total dues|total amount due|minimum (amount )?due|payment due date|credit limit/i.test(t);
 let stPending = null, stBuf = null, stName = '';
+window.CFO_T = { summary, fromLines, recon: (...a) => recon(...a), isCard: t => isCardText(t) }; // for testing the reader
 async function readStatement(password) {
   const isPdf = /\.pdf$/i.test(stName), isX = /\.xlsx?$/i.test(stName);
   let rows = [], text = '';
@@ -1231,7 +1234,13 @@ function previewStatement(res) {
   if (!rows.length) { $('#stBody').innerHTML = '<p class="note">No entries could be read from this file. Try the Excel or Delimited (CSV) download instead.</p>'; $('#stSave').hidden = true; return; }
   // Which account: masked numbers in the file (XX2416, ****9926) against the accounts already known.
   const masks = [...text.matchAll(/(?:[xX*•]{2,}[\s-]?|\b\d{6,12})(\d{4})\b/g)].map(m => m[1]), acs = knownAccts();
-  const guess = acs.find(a => masks.includes(a.slice(-4))) || acs.find(a => card ? /card/i.test(a) : !/card/i.test(a)) || acs[0] || '';
+  // A bank the app has not seen yet (e.g. a card that sends no alerts) gets its own account, not another bank's.
+  const BANKS = [['IDFC FIRST', /idfc\s*first/i], ['SBI Card', /sbi\s*card/i], ['HDFC Bank', /hdfc/i], ['ICICI', /icici/i], ['Axis', /axis bank/i], ['Kotak', /kotak/i], ['PNB', /punjab national|\bpnb\b/i], ['SBI', /state bank of india/i]];
+  const bk = BANKS.find(([, re]) => re.test(text.slice(0, 4000)));
+  let fresh0 = '';
+  if (bk && !acs.some(a => a.toLowerCase().startsWith(bk[0].toLowerCase()))) {
+    const l4 = masks.find(m => !/^0+$/.test(m)); fresh0 = `${bk[0]} ${card && !/card/i.test(bk[0]) ? 'Card' : ''}${l4 ? ' ••' + l4 : ''}`.replace(/\s+/g, ' ').trim(); acs.unshift(fresh0); }
+  const guess = fresh0 || acs.find(a => masks.includes(a.slice(-4))) || (bk && acs.find(a => a.toLowerCase().startsWith(bk[0].toLowerCase()) && (card ? /card/i.test(a) : !/card/i.test(a)))) ||acs.find(a => card ? /card/i.test(a) : !/card/i.test(a)) || acs[0] || '';
   const ds = rows.map(r => r.d).sort(), from = ds[0], to = ds.at(-1);
   $('#stBody').innerHTML = `<label class="field" for="stAcct">Account</label><select id="stAcct">${acs.map(a => `<option ${a === guess ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select>
     <label class="radio" style="margin-top:8px"><input type="checkbox" id="stCard" ${card ? 'checked' : ''}> <span>This is a credit card statement</span></label><div id="stSum"></div>`;
@@ -1248,10 +1257,16 @@ function previewStatement(res) {
       <div><b>${inAlerts}</b><span>already in your alerts: kept once</span></div><div><b>${nw}</b><span>new, will be added</span></div>
       ${again ? `<div><b>${again}</b><span>added before: skipped</span></div>` : ''}${repl.length ? `<div><b>${repl.length}</b><span>card bill total(s) replaced by the item list</span></div>` : ''}</div>
       <p class="tag" style="margin-top:8px">Read: ${inr(out)} out · ${inr(inn)} in. Check a few lines below match the statement.</p>
+      ${R.ok ? '' : '<button class="chip" id="stDiag" style="margin-top:8px">Copy check details for Claude</button><span class="tag" id="stDiagM"></span>'}
       <div class="scroll"><table class="stack"><tbody>${rows.slice(0, 6).map(r => `<tr><td data-l="Date">${dt(r.d)}</td><td data-l="Details">${esc(r.desc.slice(0, 48))}</td><td data-l="Amount" class="num ${r.amt > 0 ? 'in' : ''}">${inr(r.amt, 2)}</td></tr>`).join('')}</tbody></table></div>`;
     stPending = fresh.length ? { acct, kind: isCard ? 'card' : 'bank', from, to, rows: fresh, rec: R } : null;
     $('#stSave').hidden = !stPending;
     $('#stSave').textContent = (nw ? `Add ${nw} new` : 'Add (only confirms alerts)') + (R.ok ? '' : ' anyway');
+    // Not reconciling: copy the summary part of the statement (lines without a date) and what was read, to paste to Claude.
+    if (!R.ok) $('#stDiag').onclick = async () => {
+      const ls = text.split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean), sumL = ls.filter(l => !pDate(l) && AMT.test(l) && (AMT.lastIndex = 0, true)).slice(0, 60);
+      const info = `Statement check (${isCard ? 'card' : 'bank'}, ${rows.length} lines read, ${dt(from)} to ${dt(to)})\nFound: ${JSON.stringify(st)}\nRead: out ${R.out.toFixed(2)}, in ${R.inn.toFixed(2)}\nFirst lines: ${rows.slice(0, 4).map(r => r.d + ' ' + r.amt + ' ' + r.desc.slice(0, 25)).join(' | ')}\nLast lines: ${rows.slice(-3).map(r => r.d + ' ' + r.amt + ' ' + r.desc.slice(0, 25)).join(' | ')}\nSummary lines:\n${sumL.join('\n')}`;
+      try { await navigator.clipboard.writeText(info); $('#stDiagM').textContent = ' Copied. Paste it to Claude.'; } catch { $('#stDiagM').textContent = ' Could not copy.'; } };
   };
   $('#stAcct').onchange = sumUp; $('#stCard').onchange = sumUp; sumUp();
 }
