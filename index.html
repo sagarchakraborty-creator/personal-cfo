@@ -399,7 +399,7 @@ const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct
 const FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const YEAR = '2026';
 // Figures start here; anything earlier is left out of the app.
-const START = '2026-07-01', inRange = d => String(d).startsWith(YEAR) && String(d) >= START.slice(0, String(d).length);
+const START = '2026-11-01', inRange = d => String(d).startsWith(YEAR) && String(d) >= START.slice(0, String(d).length);
 const GROUPS = { day: ['Everyday spending', 'var(--acc)'], ppl: ['Sent to people', 'var(--clay)'], emi: ['EMIs & fixed transfers', 'var(--ink)'] };
 // Fixed payments marked ppl (money to family) count with "Sent to people"; PPLC is refreshed in rebuild().
 let PPLC = new Set(), FIXC = new Set(); // FIXC: every fixed payment's category (Wife, Papa, Claude…)
@@ -524,7 +524,9 @@ function build(mails) {
   CHK.dropped = [];
   for (let i = out.length - 1; i >= 0; i--) { const t = out[i];
     if (!t.src && !t.stmt && cover.some(f => f.acct === t.acct && t.d >= f.from && t.d <= f.to)) { CHK.dropped.push(t); out.splice(i, 1); } }
-  bills = [...bs.values()].sort((a, b) => a.d < b.d ? -1 : 1);
+  // He tracks from November 2026: earlier months are left out everywhere (entries, bills, months, comparisons).
+  for (let i = out.length - 1; i >= 0; i--) if (out[i].d < START) out.splice(i, 1);
+  bills = [...bs.values()].filter(b => b.d >= START).sort((a, b) => a.d < b.d ? -1 : 1);
   const itemised = new Set(out.filter(t => !t.src).map(t => t.acct)); // cards with spend alerts
   for (const b of bills) { b.items = itemised.has(b.acct);
     if (!b.items) out.push({ d: b.d, amt: -b.amt, who: `${b.acct} bill`, cat: 'Card spends (bill only)', acct: b.acct, kind: 'exp', bill: true, how: 'Card bill' }); }
