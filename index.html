@@ -263,8 +263,9 @@ body{padding-bottom:calc(78px + env(safe-area-inset-bottom))}body.locked .tabs{d
     <h2>All entries</h2>
     <div class="tools"><input id="q" type="search" placeholder="Search a name, amount or category" aria-label="Search entries"></div>
     <div class="chips accs"></div>
+    <p class="field" style="margin-top:12px">Paid by</p><div class="chips" id="hows"></div>
     <p class="tag" id="cnt" style="margin:10px 0 4px"></p>
-    <div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Where</th><th>Category</th><th>Account</th><th class="num">Amount</th></tr></thead><tbody id="tb"></tbody></table></div>
+    <div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Where</th><th>Category</th><th>Paid by</th><th class="num">Amount</th></tr></thead><tbody id="tb"></tbody></table></div>
     <button class="more" id="more" hidden>Show more</button>
   </div>
   </div>
@@ -320,6 +321,10 @@ function parseBill(t) {
 const S = { m: '', g: '', c: '', w: '', a: '', q: '', tab: 'overview' };
 let shown = 100, merAll = false;
 
+// How the money moved, from the alert's own wording.
+const HOW = ['UPI', 'Credit card', 'Bank transfer', 'Auto-debit', 'Debit card', 'Card bill', 'Other'];
+const howOf = r => r.card ? 'Credit card' : /^UPI\//.test(r.desc) ? 'UPI' : /^(IMPS|NEFT|RTGS)/i.test(r.desc) ? 'Bank transfer'
+  : /^ACH|NACH/i.test(r.desc) ? 'Auto-debit' : /debit card/i.test(r.acctHint) ? 'Debit card' : 'Other';
 function build(mails) {
   const out = [], seen = new Set(), bs = new Map();
   for (const m of mails) {
@@ -335,12 +340,12 @@ function build(mails) {
     if (cat === 'Others' && /^UPI\/DR/.test(r.desc) && (/@(ybl|ibl|axl|ok\w+|pt\w+|fam|airtel|nyes|ikwik|paytm)$/i.test(r.desc) || /paytmqr|\/q\d/.test(r.desc))) cat = 'Family & people';
     const oid = `${r.date}|${r.amt}|${keyOf(who)}`, auto = cat, ov = RULES.one[oid] || RULES.who[keyOf(who)];
     if (ov) cat = ov;
-    out.push({ d: r.date, amt: r.amt, who, cat, auto, oid, edited: !!ov, acct: acct.replace(/(\d{4})$/, '••$1'), kind: Cat.KIND[cat] || (r.amt < 0 ? 'exp' : 'inc') });
+    out.push({ d: r.date, amt: r.amt, who, cat, auto, oid, edited: !!ov, acct: acct.replace(/(\d{4})$/, '••$1'), kind: Cat.KIND[cat] || (r.amt < 0 ? 'exp' : 'inc'), how: howOf(r) });
   }
   bills = [...bs.values()].sort((a, b) => a.d < b.d ? -1 : 1);
   const itemised = new Set(out.map(t => t.acct));
   for (const b of bills) { b.items = itemised.has(b.acct);
-    if (!b.items) out.push({ d: b.d, amt: -b.amt, who: `${b.acct} bill`, cat: 'Card spends (bill only)', acct: b.acct, kind: 'exp', bill: true }); }
+    if (!b.items) out.push({ d: b.d, amt: -b.amt, who: `${b.acct} bill`, cat: 'Card spends (bill only)', acct: b.acct, kind: 'exp', bill: true, how: 'Card bill' }); }
   return out.sort((a, b) => a.d < b.d ? 1 : -1);
 }
 
@@ -549,12 +554,18 @@ function accts() {
   const html = ['', ...list].map(a => `<button class="chip ${S.a === a ? 'on' : ''}" data-a="${esc(a)}">${a ? esc(a) : 'All accounts'}</button>`).join('');
   for (const el of document.querySelectorAll('.accs')) el.innerHTML = html;
 }
+let howF = '';
+document.addEventListener('click', e => { const b = e.target.closest('[data-how]'); if (!b) return; howF = howF === b.dataset.how ? '' : b.dataset.how; shown = 100; list(); });
 function list() {
   const q = S.q.trim().toLowerCase();
-  const L = pick().filter(t => !q || (t.who + ' ' + t.cat + ' ' + Math.abs(t.amt)).toLowerCase().includes(q));
+  const base = pick().filter(t => !q || (t.who + ' ' + t.cat + ' ' + t.how + ' ' + Math.abs(t.amt)).toLowerCase().includes(q));
+  const unsure = t => /^(Others|Other income)$/.test(t.cat);
+  const L = base.filter(t => howF === '?' ? unsure(t) : !howF || t.how === howF);
+  const cnt = h => base.filter(t => h === '?' ? unsure(t) : !h || t.how === h).length;
+  $('#hows').innerHTML = ['', ...HOW, '?'].filter(h => !h || cnt(h)).map(h => `<button class="chip ${howF === h ? 'on' : ''}" data-how="${h}">${h === '?' ? 'Needs a category' : h || 'All'} <span class="tag">${cnt(h)}</span></button>`).join('');
   const out = L.filter(t => t.amt < 0).reduce((s, t) => s - t.amt, 0), inn = L.filter(t => t.amt > 0).reduce((s, t) => s + t.amt, 0);
   $('#cnt').textContent = `${L.length} ${L.length === 1 ? 'entry' : 'entries'} · ${inr(out)} out${inn ? ' · ' + inr(inn) + ' in' : ''}`;
-  $('#tb').innerHTML = L.slice(0, shown).map(t => `<tr><td data-l="Date" style="white-space:nowrap">${+t.d.slice(8)} ${MON[+t.d.slice(5, 7) - 1]}</td><td data-l="Where"><a data-who="${esc(t.who)}">${esc(t.who)}</a></td><td data-l="Category">${t.oid ? `<button class="catbtn${t.edited ? ' ed' : ''}" data-edit="${esc(t.oid)}" title="Change category">${esc(t.cat)} ✎</button>` : `<span class="tag">${esc(t.cat)}</span>`}</td><td data-l="Account" class="tag">${esc(t.acct)}</td><td data-l="Amount" class="num ${t.amt > 0 ? 'in' : ''}">${t.amt > 0 ? '+' : ''}${inr(t.amt, 2)}</td></tr>`).join('')
+  $('#tb').innerHTML = L.slice(0, shown).map(t => `<tr><td data-l="Date" style="white-space:nowrap">${+t.d.slice(8)} ${MON[+t.d.slice(5, 7) - 1]}</td><td data-l="Where"><a data-who="${esc(t.who)}">${esc(t.who)}</a></td><td data-l="Category">${t.oid ? `<button class="catbtn${t.edited ? ' ed' : ''}" data-edit="${esc(t.oid)}" title="Change category">${esc(t.cat)} ✎</button>` : `<span class="tag">${esc(t.cat)}</span>`}</td><td data-l="Paid by"><span class="pill" style="margin:0 6px 0 0">${esc(t.how || 'Other')}</span><span class="tag">${esc(t.acct)}</span></td><td data-l="Amount" class="num ${t.amt > 0 ? 'in' : ''}">${t.amt > 0 ? '+' : ''}${inr(t.amt, 2)}</td></tr>`).join('')
     || '<tr><td colspan="5" class="tag">Nothing matches.</td></tr>';
   $('#more').hidden = L.length <= shown; $('#more').textContent = `Show more (${L.length - shown} left)`;
 }
