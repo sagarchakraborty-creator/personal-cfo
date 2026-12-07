@@ -499,6 +499,13 @@ function build(mails) {
     // A card statement lists every purchase, so the CRED bill total for that cycle would count them twice: drop it.
     if (card) for (const [k, b] of bs) if (b.acct === f.acct && b.d >= f.from && b.d <= addDays(f.to, 7)) { bs.delete(k); CHK.billsReplaced.push(b); }
   }
+  // The statement is the base for its account and dates: an alert there that the statement does not have
+  // (a failed or reversed payment, an OTP that never went through) is dropped. Alerts outside statement dates stay.
+  // Only a statement that reconciles can overrule the alerts; a misread one must not wipe them.
+  const cover = SA.files.filter(f => f.from && f.to && f.rec && f.rec.ok);
+  CHK.dropped = [];
+  for (let i = out.length - 1; i >= 0; i--) { const t = out[i];
+    if (!t.src && !t.stmt && cover.some(f => f.acct === t.acct && t.d >= f.from && t.d <= f.to)) { CHK.dropped.push(t); out.splice(i, 1); } }
   bills = [...bs.values()].sort((a, b) => a.d < b.d ? -1 : 1);
   const itemised = new Set(out.filter(t => !t.src).map(t => t.acct)); // cards with spend alerts
   for (const b of bills) { b.items = itemised.has(b.acct);
@@ -1303,7 +1310,7 @@ function dataTab() {
     ${ok(true, `Card bill payments from the bank (<b>${cb.length}</b>, ${inr(sum(cb))}) are left out of spending, because the card purchases are counted instead.`)}
     ${ok(true, `Cards without purchase alerts count their monthly bill total once${CHK.billsReplaced.length ? `; <b>${CHK.billsReplaced.length}</b> bill total(s) replaced by statement detail` : ''}.`)}
     ${ok(true, `Salary: ${CHK.salM.size ? `<b>${CHK.salM.size}</b> month(s) from statements, the rest from payslips, never both.` : 'from payslips (no statement added yet).'}`)}
-    ${stAll().files.length ? ok(true, `Statements: <b>${CHK.matched}</b> lines were already alerts and were kept once; <b>${CHK.added}</b> new lines added.`) : ''}
+    ${stAll().files.length ? ok(true, `Statements: <b>${CHK.matched}</b> lines were already alerts and were kept once; <b>${CHK.added}</b> new lines added. The statement is the base: <b>${CHK.dropped.length}</b> alert(s) in statement dates that the statement does not show were left out${CHK.dropped.length ? ` (${CHK.dropped.slice(0, 5).map(t => `${dt(t.d)} ${esc(t.who)} ${inr(t.amt)}`).join('; ')}${CHK.dropped.length > 5 ? '…' : ''})` : ''}.`) : ''}
     ${self.length ? ok(true, `Moves between your own accounts (${self.length}) are not counted as spending or income.`) : ''}
     ${ok(!rep.length, rep.length ? `<b>${rep.length}</b> possible repeats: same account, day, amount and place. Usually real (two purchases), but worth a look:` : 'No repeats found.')}</ul>`
     + (rep.length ? `<div class="flow">${rep.slice(0, 15).map(l => `<button class="fl" data-go="entries" data-who="${esc(l[0].who)}"><span>${esc(l[0].who)}<span class="tag">${dt(l[0].d)} · ${esc(l[0].acct)} · ${l.length} times</span></span><b class="num">${inr(l[0].amt)}</b></button>`).join('')}</div>` : '');
