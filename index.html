@@ -295,9 +295,9 @@ const YEAR = '2026';
 const GROUPS = { day: ['Everyday spending', 'var(--acc)'], ppl: ['Sent to people', 'var(--clay)'], emi: ['Loan EMIs', 'var(--ink)'] };
 const grp = t => t.cat === 'EMI & loans' ? 'emi' : t.cat === 'Family & people' ? 'ppl' : 'day';
 // Fixes on top of the shared rules, for names that show up in these alerts.
-const FIX = [[/fastag/i, 'Transport & fuel'], [/rapido|roppen|cityflo|uber|ola |metro|flexiride|parking|fuel|petro|service station/i, 'Transport & fuel'],
+const FIX = [[/anthropic|claude/i, 'Claude'], [/fastag/i, 'Transport & fuel'], [/rapido|roppen|cityflo|uber|ola |metro|flexiride|parking|fuel|petro|service station/i, 'Transport & fuel'],
   [/district|dining|zomato|eternal|swiggy|chaayo|cafe|sweets|bikaner|foods? and bev|dhaba|taco|domino|pizza|mcdonald|barbeque/i, 'Food & dining'],
-  [/blink|zepto|grofers|country ?delight|hypermarket|fresh/i, 'Groceries'], [/google ?play|netflix|hotstar|anthropic|notion|airtel|jio|power corp|uppcl|rentomojo/i, 'Bills & utilities'],
+  [/blink|zepto|grofers|country ?delight|hypermarket|fresh/i, 'Groceries'], [/google ?play|netflix|hotstar|notion|airtel|jio|power corp|uppcl|rentomojo/i, 'Bills & utilities'],
   [/pharma|hospital|clinic|veterinary|pets|diabetes|medic/i, 'Health'], [/nobroker|apartment|owners assoc/i, 'Rent & housing'], [/gym|fitness/i, 'Health'],
   [/pvr|inox|cinepolis|wasteland/i, 'Entertainment'], [/myntra|flipkart|amazon|shoppers|lifestyle|relaxo|zeba/i, 'Shopping'], [/cred\.club|cred club|sbicardp|sbi cards and payment/i, 'Credit card bill']];
 let all = [], months = [], fullM = [], bills = [], at = '';
@@ -598,7 +598,7 @@ function rebuild() { all = build(rawMails); render(); }
 function openEdit(who, t) {
   const k = keyOf(who), same = all.filter(x => x.oid && keyOf(x.who) === k), cur = (t || same[0])?.cat || '';
   edit = { who, k, t };
-  const names = [...new Set([...Cat.names, 'Family & people', 'EMI & loans', ...all.map(x => x.cat), ...Object.values(RULES.who)])].filter(c => c && c !== 'Card spends (bill only)').sort();
+  const names = [...new Set([...Cat.names, 'Family & people', 'EMI & loans', 'Claude', ...all.map(x => x.cat), ...Object.values(RULES.who)])].filter(c => c && c !== 'Card spends (bill only)').sort();
   $('#catSel').innerHTML = names.map(c => `<option${c === cur ? ' selected' : ''}>${esc(c)}</option>`).join('');
   $('#catNew').value = '';
   $('#catWhat').textContent = `${who} · ${same.length} ${same.length === 1 ? 'payment' : 'payments'} · now “${cur}”`;
@@ -650,7 +650,7 @@ function planData() {
   const out = outOf(all), C = {}, FX = fixedList().map(f => ({ n: f.n, amt: +f.amt || 0, match: f.match || '', k: keyOf(f.match), now: 0, last: '' }));
   for (const t of out) { if (grp(t) === 'emi') continue; const m = t.d.slice(5, 7);
     // A payment that matches a fixed item is that item, not budget spending.
-    const fx = FX.find(f => f.k && keyOf(t.who + ' ' + t.acct).includes(f.k));
+    const fx = FX.find(f => f.k && (keyOf(t.who + ' ' + t.acct).includes(f.k) || keyOf(t.cat) === f.k));
     if (fx) { if (m === pm) { fx.now -= t.amt; if (t.d > fx.last) fx.last = t.d; } continue; }
     const o = C[t.cat] ||= { cat: t.cat, now: 0, hist: 0, prev: 0 };
     if (m === pm) o.now -= t.amt; else if (last6.includes(m)) { o.hist -= t.amt; if (m === prev) o.prev -= t.amt; } }
