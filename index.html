@@ -266,7 +266,7 @@ svg.pacec{display:block;width:100%;height:auto;overflow:visible}
     <h2 id="fixH">Fixed monthly payment</h2>
     <label class="field" for="fixN">Name</label><input id="fixN" type="text" autocomplete="off" style="width:100%">
     <label class="field" for="fixA">Amount per month (₹)</label><input id="fixA" type="number" inputmode="numeric" min="0" step="500" style="width:100%">
-    <label class="field" for="fixM">Find it in entries containing (optional)</label><input id="fixM" type="text" autocomplete="off" placeholder="e.g. account's last 4 digits, or a name" style="width:100%">
+    <label class="field" for="fixM">Find it in entries containing (optional)</label><input id="fixM" type="text" autocomplete="off" placeholder="e.g. a name, or xx1234; separate several with commas" style="width:100%">
     <label class="radio" style="margin-top:8px"><input type="checkbox" id="fixP"> <span>Money to family or people (counts in "Sent to people")</span></label>
     <p class="tag" style="margin-top:8px">This name is also a category. Payments filed under it, or matching the text above, are marked paid and kept out of your budgets.</p>
     <div class="btns"><button class="pri" id="fixSave">Save</button><button id="fixDel">Remove</button><button id="fixCancel">Cancel</button></div>
@@ -443,7 +443,8 @@ function catOf(desc, who, amt, acct, tags) {
   if (/^IMPS|^NEFT/.test(desc) && amt < 0) cat = 'Family & people';
   if (cat === 'Transport & fuel') cat = 'Transport'; // fuel now lives under Car
   // A payment that matches a fixed item's search text goes to that item's category (Wife, Papa, Claude…).
-  if (amt < 0) for (const f of fixedList()) { const k = keyOf(f.match); if (k && keyOf(who + ' ' + acct).includes(k)) { cat = fixCat(f); break; } }
+  // The search text can hold several terms separated by commas (a name, an account ending…); any one matches.
+  if (amt < 0) for (const f of fixedList()) { const ks = String(f.match || '').split(/[,|]/).map(keyOf).filter(Boolean), w = keyOf(who + ' ' + acct + ' ' + desc); if (ks.some(k => w.includes(k))) { cat = fixCat(f); break; } }
   if (cat === 'Others' && /^UPI\/DR/.test(desc) && (/@(ybl|ibl|axl|ok\w+|pt\w+|fam|airtel|nyes|ikwik|paytm)$/i.test(desc) || /paytmqr|\/q\d/.test(desc))) cat = 'Family & people';
   return cat;
 }

@@ -49,6 +49,10 @@ const Alerts = (() => {
     // IMPS/NEFT out: "INR 20,000.00 has been debited from your account ending xx2416 on 05-10-26 and credited to the account ending xx6824 via IMPS."
     { re: /INR ([\d,]+(?:\.\d+)?) has been debited from your account ending [X*x]*(\d{4}) on (\d{2}-\d{2}-\d{2,4}) and credited to the account ending [X*x]*(\d{4}) via (\w+)/i,
       f: m => ({ amt: -num(m[1]), acct: 'HDFC Bank ' + m[2], date: day(m[3]), ref: '', desc: `${m[5].toUpperCase()}/DR/to A/c xx${m[4]}`, m: `Transfer to A/c xx${m[4]}` }) },
+    // NetBanking transfer to a saved payee: "Rs. 100000 has been deducted from your HDFC Bank account ending in XX2416 for a transfer to payee NAME via NEFT"
+    // (no date in the text: the email's own date is used).
+    { re: /Rs\.?\s?([\d,]+(?:\.\d+)?) has been deducted from your HDFC Bank account ending in [X*x]*(\d{4}) for a transfer to payee ([^\n]{1,60}?) via (NEFT|IMPS|RTGS)/i,
+      f: m => ({ amt: -num(m[1]), acct: 'HDFC Bank ' + m[2], date: '', ref: '', desc: `${m[4].toUpperCase()}/DR/payee ${clean(m[3])}`, m: clean(m[3]) }) },
     // HDFC debit-card auto-pay: "Your NETFLIX bill, set up through E-mandate … paid using your HDFC Bank Debit Card ending 2506. … Amount: INR 499.00 Date: 28/10/2026"
     { re: /Your (.{2,40}?) bill, set up through E-?mandate[\s\S]{0,120}?paid using your (HDFC Bank) Debit Card ending (\d{4})[\s\S]{0,60}?Amount:\s*INR ([\d,]+(?:\.\d+)?)\s*Date:\s*(\d{2}\/\d{2}\/\d{4})/i,
       f: m => ({ amt: -num(m[4]), acct: 'HDFC Bank debit card ' + m[3], date: day(m[5]), ref: '', desc: `POS ${clean(m[1])} · autopay`, tags: 'subscription' }) },
