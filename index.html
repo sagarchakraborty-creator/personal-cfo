@@ -947,7 +947,11 @@ function planData() {
   // Spending under the daily limit this month (bank UPI etc. + card), by category.
   const off = dailyOff(), dl = out.filter(t => t.d.slice(5, 7) === pm && grp(t) !== 'emi' && !off.has(t.cat));
   const exp = Object.values(dl.reduce((o, t) => { const c = o[t.cat] ||= { cat: t.cat, amt: 0, bank: 0, card: 0 }; c.amt -= t.amt; c[/card/i.test(t.acct) ? 'card' : 'bank'] -= t.amt; return o; }, {})).sort((a, b) => b.amt - a.amt);
-  return { pm, dim, day, live, L, emi, emiNow, loans, FX, sp, cardPaid, cardDue, cardBill, fixOnCard, exp, f: day / dim };
+  const cardPaidOn = all.filter(t => t.cat === 'Credit card bill' && t.amt < 0 && !/card/i.test(t.acct) && t.d.slice(5, 7) === pm).reduce((s, t) => t.d > s ? t.d : s, '');
+  // Next month's card payment is known once this month's bill is generated (around the 16th, email by the 18th).
+  const nb = bills.filter(b => b.d.slice(5, 7) === pm), cardNext = nb.reduce((s, b) => s + b.amt, 0), cardNextOn = nb.reduce((s, b) => b.d > s ? b.d : s, '');
+  const fixOnCardNow = sum(out.filter(t => /card/i.test(t.acct) && FX.some(f => f.cat === t.cat) && t.d.slice(5, 7) === pm));
+  return { pm, dim, day, live, L, emi, emiNow, loans, FX, sp, cardPaid, cardPaidOn, cardDue, cardBill, fixOnCard, cardNext, cardNextOn, fixOnCardNow, exp, f: day / dim };
 }
 // ok = within today's share of the budget, warn = ahead of pace, over = past the budget
 const pace = (spent, bud, f) => spent > bud ? 'over' : spent > bud * Math.min(1, f + .1) ? 'warn' : 'ok';
@@ -991,7 +995,12 @@ function plan() {
       <h3 style="margin:14px 0 2px">The rest</h3>
       <div class="flow">${row('Remaining cash − daily spending so far', inr(rest), rest >= 0 ? 'save' : 'neg')}
       ${row(`If you keep to ${inr(DL)} a day for the month<span class="tag">${inr(cash)} − ${inr(monthLim)}</span>`, inr(restPlan), restPlan >= 0 ? 'save' : 'neg')}</div>
-      <p class="note">${restPlan >= 0 ? `That ${inr(restPlan)} is what you can save or invest this month.` : `Even at ${inr(DL)} a day, the month is short by ${inr(-restPlan)}.`}${fProj ? ` At this pace daily spending reaches ${inr(fProj)} by month end.` : ''}</p>`
+      <p class="note">${restPlan >= 0 ? `That ${inr(restPlan)} is what you can save or invest this month.` : `Even at ${inr(DL)} a day, the month is short by ${inr(-restPlan)}.`}${fProj ? ` At this pace daily spending reaches ${inr(fProj)} by month end.` : ''}</p>
+      <h3 style="margin:14px 0 2px">Next month: ${mName(String(+P.pm % 12 + 1).padStart(2, '0'))}</h3>
+      ${P.cardNext ? (() => { const cn = Math.max(0, P.cardNext - P.fixOnCardNow), nx = inc - P.emi - fixT - cn; return `<div class="flow">${row('Take-home pay', inr(inc))}${row('Less EMIs and fixed transfers', '− ' + inr(P.emi + fixT))}
+        ${row(`Less credit card payment<span class="tag">bill of ${dt(P.cardNextOn)}${P.fixOnCardNow ? `, less Claude ${inr(P.fixOnCardNow)}` : ''}</span>`, '− ' + inr(cn))}
+        ${row('<b>Remaining cash</b>', inr(nx), 'tot')}${row(`After ${inr(DL)} a day`, inr(nx - DL * new Date(+YEAR, +P.pm + 1, 0).getDate()), nx - DL * new Date(+YEAR, +P.pm + 1, 0).getDate() >= 0 ? 'save' : 'neg')}</div>`; })()
+        : `<p class="tag" style="margin:0">The card bill for next month comes around the 16th (email by the 18th). Then next month's remaining cash shows here. Until then: ${inr(inc - P.emi - fixT)} after EMIs and fixed transfers, before the card payment.</p>`}`
     : bud
     ? `<span class="tag">${mon}${P.live ? `, day ${P.day} of ${P.dim}` : ''}</span>
       <div class="big">${left >= 0 ? inr(left) + ' left' : inr(-left) + ' over budget'}</div>
@@ -1009,11 +1018,13 @@ function plan() {
       return `<button class="prow ${s}" data-bud="${esc(o.cat)}"><span><b>${esc(o.cat)}</b><span class="st">${paceTxt[s]}</span></span><span class="num"><b>${inr(o.now)}</b> <span class="tag">of ${inr(o.bud)}</span></span>${meter(o.now, o.bud, P.f, true)}<small>${o.bud - o.now >= 0 ? inr(o.bud - o.now) + ' left' : inr(o.now - o.bud) + ' over'} · usual ${inr(o.usual)} a month</small></button>`; }).join('')
     + (nb.length ? `<details class="fold"><summary>${B.length ? `No budget yet (${nb.length})` : `Usual spending (${nb.length})`}</summary>` + nb.map(o =>
       `<button class="prow" data-bud="${esc(o.cat)}"><span>${esc(o.cat)}</span><span class="num">${inr(o.now)}</span><small>usual ${inr(o.usual)} a month</small></button>`).join('') + '</details>' : '');
-  // Fixed every month: EMIs from the alerts, plus the fixed payments
-  const nPaid = P.loans.filter(l => l.now >= l.amt * .95).length + P.FX.filter(f => f.now >= f.amt * .95).length, nAll = P.loans.length + P.FX.length;
-  $('#pfixH').textContent = `Fixed every month: ${inr(fixT + P.emi)} · ${nPaid} of ${nAll} paid`;
+  // Fixed every month: loan EMIs, fixed transfers and the credit card payment (last month's bill)
+  const cardOk = P.cardPaid > 0 && P.cardPaid >= P.cardBill * .95;
+  const nPaid = P.loans.filter(l => l.now >= l.amt * .95).length + P.FX.filter(f => f.now >= f.amt * .95).length + (cardOk ? 1 : 0), nAll = P.loans.length + P.FX.length + (P.cardBill ? 1 : 0);
+  $('#pfixH').textContent = `Fixed this month: ${inr(fixT + P.emi + cardNet)} · ${nPaid} of ${nAll} paid`;
   const paidTag = (now, amt, last) => now ? `${now >= amt * .95 ? '✓ paid' : 'part paid'} ${inr(now)} on ${dt(last)}` : 'not paid yet';
-  $('#pfix').innerHTML = `<div class="flow">` + P.loans.map((l, i) => `<button class="fl" data-loan="${i}"><span>EMI · ${esc(l.name)}<span class="tag">${paidTag(l.now, l.amt, l.last)}${loanList() ? '' : ' · from bank emails, tap to set'}</span></span><b class="num">${inr(l.amt)}</b></button>`).join('') +
+  const cardRow = P.cardBill ? `<div class="fl"><span>Credit card payment<span class="tag">${P.cardPaid ? `✓ paid ${inr(P.cardPaid)} on ${dt(P.cardPaidOn)}` : `bill ${inr(P.cardDue)}, not paid yet`}${P.fixOnCard ? ` · Claude ${inr(P.fixOnCard)} counted above` : ''}</span></span><b class="num">${inr(cardNet)}</b></div>` : '';
+  $('#pfix').innerHTML = `<div class="flow">` + cardRow +P.loans.map((l, i) => `<button class="fl" data-loan="${i}"><span>EMI · ${esc(l.name)}<span class="tag">${paidTag(l.now, l.amt, l.last)}${loanList() ? '' : ' · from bank emails, tap to set'}</span></span><b class="num">${inr(l.amt)}</b></button>`).join('') +
     P.FX.map((f, i) => `<button class="fl" data-fix="${i}"><span>${esc(f.n)}<span class="tag">${paidTag(f.now, f.amt, f.last)}${f.back ? ` · ${inr(f.back)} received back` : ""}</span></span><b class="num">${inr(f.amt)}</b></button>`).join('') + '</div>';
   // Pay → EMIs and fixed transfers → left to spend → spending (bank + card) → saved
   // Against what is available, the daily limit for the month is the spending plan.
