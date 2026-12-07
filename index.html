@@ -196,7 +196,8 @@ body{padding-bottom:calc(78px + env(safe-area-inset-bottom))}body.locked .tabs{d
     <label class="field" for="fixN">Name</label><input id="fixN" type="text" autocomplete="off" style="width:100%">
     <label class="field" for="fixA">Amount per month (₹)</label><input id="fixA" type="number" inputmode="numeric" min="0" step="500" style="width:100%">
     <label class="field" for="fixM">Find it in entries containing (optional)</label><input id="fixM" type="text" autocomplete="off" placeholder="e.g. account's last 4 digits, or a name" style="width:100%">
-    <p class="tag" style="margin-top:8px">If set, the app marks it paid when the payment shows up, and keeps it out of your budgets.</p>
+    <label class="radio" style="margin-top:8px"><input type="checkbox" id="fixP"> <span>Money to family or people (counts in "Sent to people")</span></label>
+    <p class="tag" style="margin-top:8px">This name is also a category. Payments filed under it, or matching the text above, are marked paid and kept out of your budgets.</p>
     <div class="btns"><button class="pri" id="fixSave">Save</button><button id="fixDel">Remove</button><button id="fixCancel">Cancel</button></div>
   </dialog>
   <div class="kpis" id="kpis"></div>
@@ -293,7 +294,9 @@ const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct
 const FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const YEAR = '2026';
 const GROUPS = { day: ['Everyday spending', 'var(--acc)'], ppl: ['Sent to people', 'var(--clay)'], emi: ['Loan EMIs', 'var(--ink)'] };
-const grp = t => t.cat === 'EMI & loans' ? 'emi' : t.cat === 'Family & people' ? 'ppl' : 'day';
+// Fixed payments marked ppl (money to family) count with "Sent to people"; PPLC is refreshed in rebuild().
+let PPLC = new Set();
+const grp = t => t.cat === 'EMI & loans' ? 'emi' : t.cat === 'Family & people' || PPLC.has(t.cat) ? 'ppl' : 'day';
 // Fixes on top of the shared rules, for names that show up in these alerts.
 const FIX = [[/anthropic|claude/i, 'Claude'], [/fastag/i, 'Transport & fuel'], [/rapido|roppen|cityflo|uber|ola |metro|flexiride|parking|fuel|petro|service station/i, 'Transport & fuel'],
   [/district|dining|zomato|eternal|swiggy|chaayo|cafe|sweets|bikaner|foods? and bev|dhaba|taco|domino|pizza|mcdonald|barbeque/i, 'Food & dining'],
@@ -337,6 +340,8 @@ function build(mails) {
     const s = r.desc + ' ' + who;
     for (const [re, c] of FIX) if (re.test(s)) { cat = r.amt > 0 && Cat.KIND[c] === 'exp' ? 'Refunds & cashback' : c; break; }
     if (/^IMPS|^NEFT/.test(r.desc) && r.amt < 0) cat = 'Family & people';
+    // A payment that matches a fixed item's search text goes to that item's category (Wife, Papa, Claude…).
+    if (r.amt < 0) for (const f of fixedList()) { const k = keyOf(f.match); if (k && keyOf(who + ' ' + acct).includes(k)) { cat = fixCat(f); break; } }
     if (cat === 'Others' && /^UPI\/DR/.test(r.desc) && (/@(ybl|ibl|axl|ok\w+|pt\w+|fam|airtel|nyes|ikwik|paytm)$/i.test(r.desc) || /paytmqr|\/q\d/.test(r.desc))) cat = 'Family & people';
     const oid = `${r.date}|${r.amt}|${keyOf(who)}`, auto = cat, ov = RULES.one[oid] || RULES.who[keyOf(who)];
     if (ov) cat = ov;
@@ -594,11 +599,11 @@ const ro = new ResizeObserver(draw); ro.observe($('#fig'));
 
 // ---- Change category: one payment, or every payment to the same place ----
 let edit = null;
-function rebuild() { all = build(rawMails); render(); }
+function rebuild() { PPLC = new Set(fixedList().filter(f => f.ppl).map(fixCat)); all = build(rawMails); render(); }
 function openEdit(who, t) {
   const k = keyOf(who), same = all.filter(x => x.oid && keyOf(x.who) === k), cur = (t || same[0])?.cat || '';
   edit = { who, k, t };
-  const names = [...new Set([...Cat.names, 'Family & people', 'EMI & loans', 'Claude', ...all.map(x => x.cat), ...Object.values(RULES.who)])].filter(c => c && c !== 'Card spends (bill only)').sort();
+  const names = [...new Set([...Cat.names, 'Family & people', 'EMI & loans', 'Claude', ...fixedList().map(fixCat), ...all.map(x => x.cat), ...Object.values(RULES.who)])].filter(c => c && c !== 'Card spends (bill only)').sort();
   $('#catSel').innerHTML = names.map(c => `<option${c === cur ? ' selected' : ''}>${esc(c)}</option>`).join('');
   $('#catNew').value = '';
   $('#catWhat').textContent = `${who} · ${same.length} ${same.length === 1 ? 'payment' : 'payments'} · now “${cur}”`;
@@ -641,16 +646,16 @@ document.addEventListener('click', e => {
 // DEF = pay and fixed payments he gave Claude, carried inside the encrypted data file (d.plan); this phone's own edits win.
 let PLAN = { b: {}, income: 0, fixed: null }, DEF = {};
 try { const v = JSON.parse(localStorage.getItem('cfoPlan') || 'null'); if (v && v.b) PLAN = { b: v.b, income: +v.income || 0, fixed: Array.isArray(v.fixed) ? v.fixed : null }; } catch {}
-const fixedList = () => PLAN.fixed || DEF.fixed || [], incomeV = () => PLAN.income || +DEF.income || 0;
+const fixedList = () => PLAN.fixed || DEF.fixed || [], fixCat = f => f.cat || f.n, incomeV = () => PLAN.income || +DEF.income || 0;
 const savePlan = () => { try { localStorage.setItem('cfoPlan', JSON.stringify(PLAN)); } catch {} };
 const PPL = 'Family & people', up500 = v => Math.ceil(v / 500) * 500;
 function planData() {
   const now = new Date(), cur = curM(), pm = cur || months.at(-1) || '01', mi = +pm, dim = new Date(+YEAR, mi, 0).getDate();
   const live = cur === pm, day = live ? now.getDate() : dim, last6 = fullM.filter(m => m !== pm).slice(-6), prev = last6.at(-1);
-  const out = outOf(all), C = {}, FX = fixedList().map(f => ({ n: f.n, amt: +f.amt || 0, match: f.match || '', k: keyOf(f.match), now: 0, last: '' }));
+  const out = outOf(all), C = {}, FX = fixedList().map(f => ({ n: f.n, cat: fixCat(f), amt: +f.amt || 0, match: f.match || '', k: keyOf(f.match), now: 0, last: '' }));
   for (const t of out) { if (grp(t) === 'emi') continue; const m = t.d.slice(5, 7);
-    // A payment that matches a fixed item is that item, not budget spending.
-    const fx = FX.find(f => f.k && (keyOf(t.who + ' ' + t.acct).includes(f.k) || keyOf(t.cat) === f.k));
+    // A payment in a fixed item's category (filed there automatically or by him) is that item, not budget spending.
+    const fx = FX.find(f => t.cat === f.cat);
     if (fx) { if (m === pm) { fx.now -= t.amt; if (t.d > fx.last) fx.last = t.d; } continue; }
     const o = C[t.cat] ||= { cat: t.cat, now: 0, hist: 0, prev: 0 };
     if (m === pm) o.now -= t.amt; else if (last6.includes(m)) { o.hist -= t.amt; if (m === prev) o.prev -= t.amt; } }
@@ -699,7 +704,7 @@ function plan() {
   const fixT = P.FX.reduce((s, f) => s + f.amt, 0);
   $('#pfixH').textContent = `Fixed every month: ${inr(fixT + P.emi)}`;
   $('#pfix').innerHTML = `<div class="flow"><div class="fl"><span>Loan EMIs<span class="tag">${P.emiNow ? `${inr(P.emiNow)} paid in ${mon}` : 'from your bank alerts'}</span></span><b class="num">${inr(P.emi)}</b></div>` +
-    P.FX.map((f, i) => `<button class="fl" data-fix="${i}"><span>${esc(f.n)}<span class="tag">${f.now ? `${f.now >= f.amt * .95 ? '✓ paid' : 'part paid'} ${inr(f.now)} on ${dt(f.last)}` : f.k ? `not seen in ${mon} yet` : 'not in the alert emails'} · ✎</span></span><b class="num">${inr(f.amt)}</b></button>`).join('') + '</div>';
+    P.FX.map((f, i) => `<button class="fl" data-fix="${i}"><span>${esc(f.n)}<span class="tag">${f.now ? `${f.now >= f.amt * .95 ? '✓ paid' : 'part paid'} ${inr(f.now)} on ${dt(f.last)}` : `not seen in ${mon} yet`} · category “${esc(f.cat)}” · ✎</span></span><b class="num">${inr(f.amt)}</b></button>`).join('') + '</div>';
   // Pay → spending → savings
   const inc = incomeV(), ppl = (P.L.find(o => o.cat === PPL) || {}), pplPlan = ppl.bud || ppl.usual || 0;
   const dayPlan = B.filter(o => o.cat !== PPL).reduce((s, o) => s + o.bud, 0) || P.L.filter(o => o.cat !== PPL).reduce((s, o) => s + o.usual, 0);
@@ -737,16 +742,18 @@ $('#budCancel').addEventListener('click', () => $('#budDlg').close());
 let fixI = -1;
 function openFix(i) {
   const f = fixedList()[i] || { n: '', amt: '', match: '' }; fixI = i;
-  $('#fixN').value = f.n || ''; $('#fixA').value = f.amt || ''; $('#fixM').value = f.match || ''; $('#fixDel').hidden = i < 0; $('#fixDlg').showModal();
+  $('#fixN').value = f.n || ''; $('#fixA').value = f.amt || ''; $('#fixM').value = f.match || ''; $('#fixP').checked = !!f.ppl; $('#fixDel').hidden = i < 0; $('#fixDlg').showModal();
 }
+const fixPlain = f => ({ n: f.n, cat: fixCat(f), amt: +f.amt || 0, match: f.match || '', ppl: !!f.ppl });
 $('#fixAdd').addEventListener('click', () => openFix(-1));
 document.addEventListener('click', e => { const b = e.target.closest('[data-fix]'); if (b) openFix(+b.dataset.fix); });
 $('#fixSave').addEventListener('click', () => {
-  const L = fixedList().map(f => ({ n: f.n, amt: +f.amt || 0, match: f.match || '' }));
-  const f = { n: $('#fixN').value.trim().slice(0, 40) || 'Fixed payment', amt: Math.max(0, Math.round(+$('#fixA').value || 0)), match: $('#fixM').value.trim().slice(0, 40) };
-  if (fixI < 0) L.push(f); else L[fixI] = f; PLAN.fixed = L; savePlan(); $('#fixDlg').close(); plan();
+  const L = fixedList().map(fixPlain), n = $('#fixN').value.trim().slice(0, 40) || 'Fixed payment';
+  // The item's category is its name: payments filed under that name count as this payment.
+  const f = { n, cat: n, amt: Math.max(0, Math.round(+$('#fixA').value || 0)), match: $('#fixM').value.trim().slice(0, 40), ppl: $('#fixP').checked };
+  if (fixI < 0) L.push(f); else L[fixI] = f; PLAN.fixed = L; savePlan(); $('#fixDlg').close(); rebuild();
 });
-$('#fixDel').addEventListener('click', () => { PLAN.fixed = fixedList().filter((_, i) => i !== fixI); savePlan(); $('#fixDlg').close(); plan(); });
+$('#fixDel').addEventListener('click', () => { PLAN.fixed = fixedList().filter((_, i) => i !== fixI).map(fixPlain); savePlan(); $('#fixDlg').close(); rebuild(); });
 $('#fixCancel').addEventListener('click', () => $('#fixDlg').close());
 $('#pinc').addEventListener('change', e => { PLAN.income = Math.max(0, Math.round(+e.target.value || 0)); savePlan(); plan(); });
 
@@ -789,7 +796,7 @@ async function decrypt(doc, key) {
 }
 const getKey = () => { try { return localStorage.getItem('cfoKey') || ''; } catch { return ''; } };
 function show(d) {
-  at = d.at; rawMails = d.mails || []; DEF = d.plan || {}; all = build(rawMails);
+  at = d.at; rawMails = d.mails || []; DEF = d.plan || {}; PPLC = new Set(fixedList().filter(f => f.ppl).map(fixCat)); all = build(rawMails);
   months = [...new Set(all.map(t => t.d.slice(5, 7)))].sort();
   const now = new Date(), cur = now.getFullYear() === +YEAR ? String(now.getMonth() + 1).padStart(2, '0') : '';
   fullM = months.filter(m => m !== cur);
