@@ -458,7 +458,8 @@ function catOf(desc, who, amt, acct, tags) {
   if (cat === 'Transport & fuel') cat = 'Transport'; // fuel now lives under Car
   // A payment that matches a fixed item's search text goes to that item's category (Wife, Papa, Claude…).
   // The search text can hold several terms separated by commas (a name, an account ending…); any one matches.
-  if (amt < 0) for (const f of fixedList()) { const ks = String(f.match || '').split(/[,|]/).map(keyOf).filter(Boolean), w = keyOf(who + ' ' + acct + ' ' + desc); if (ks.some(k => w.includes(k))) { cat = fixCat(f); break; } }
+  // With "near" set, the amount must also be close (Google Play carries Claude and smaller subscriptions).
+  if (amt < 0) for (const f of fixedList()) { if (f.near && Math.abs(-amt - (+f.amt || 0)) > (+f.amt || 0) * .1) continue; const ks = String(f.match || '').split(/[,|]/).map(keyOf).filter(Boolean), w = keyOf(who + ' ' + acct + ' ' + desc); if (ks.some(k => w.includes(k))) { cat = fixCat(f); break; } }
   if (cat === 'Others' && /^UPI\/DR/.test(desc) && (/@(ybl|ibl|axl|ok\w+|pt\w+|fam|airtel|nyes|ikwik|paytm)$/i.test(desc) || /paytmqr|\/q\d/.test(desc))) cat = 'Family & people';
   // Money coming back from someone you make a fixed transfer to (e.g. from your wife) is filed under that transfer, not income.
   if (amt > 0) for (const f of fixedList().filter(f => f.ppl)) { const ks = String(f.match || '').split(/[,|]/).map(keyOf).filter(Boolean), w = keyOf(who + ' ' + desc); if (ks.some(k => w.includes(k))) { cat = fixCat(f); break; } }
@@ -914,13 +915,15 @@ const PPL = 'Family & people', up500 = v => Math.ceil(v / 500) * 500;
 function planData() {
   const now = new Date(), cur = curM(), pm = cur || months.at(-1) || '01', mi = +pm, dim = new Date(+YEAR, mi, 0).getDate();
   const live = cur === pm, day = live ? now.getDate() : dim, last6 = fullM.filter(m => m !== pm).slice(-6), prev = last6.at(-1);
-  const out = outOf(all), C = {}, FX = fixedList().map(f => ({ n: f.n, cat: fixCat(f), amt: +f.amt || 0, match: f.match || '', k: keyOf(f.match), now: 0, last: '' }));
+  const out = outOf(all), C = {}, FX = fixedList().map(f => ({ n: f.n, cat: fixCat(f), amt: +f.amt || 0, match: f.match || '', k: keyOf(f.match), now: 0, last: '', si: +f.si || 0, advance: !!f.advance }));
+  const pmP = String(mi - 1 || 12).padStart(2, '0');
   // Spending (everything except EMIs and fixed transfers), split by bank and credit card: this month and the usual month.
   const sp = { bank: 0, card: 0, uBank: 0, uCard: 0 };
   for (const t of out) { if (t.cat === 'EMI & loans') continue; const m = t.d.slice(5, 7);
     // A payment in a fixed item's category (filed there automatically or by him) is that item, not budget spending.
     const fx = FX.find(f => t.cat === f.cat);
-    if (fx) { if (m === pm) { fx.now -= t.amt; if (t.d > fx.last) fx.last = t.d; } continue; }
+    // Paid in advance (Claude on the card around the 17th): last month's charge is this month's payment.
+    if (fx) { if (fx.advance ? m === pmP : m === pm) { fx.now -= t.amt; if (t.d > fx.last) fx.last = t.d; } continue; }
     const cd = /card/i.test(t.acct);
     if (m === pm) sp[cd ? 'card' : 'bank'] -= t.amt; else if (last6.includes(m)) sp[cd ? 'uCard' : 'uBank'] -= t.amt / last6.length;
     const o = C[t.cat] ||= { cat: t.cat, now: 0, hist: 0, prev: 0 };
@@ -937,6 +940,14 @@ function planData() {
       return { name: g.name, amt: median(g.amts), now: sum(P), last: P.reduce((s, t) => t.d > s ? t.d : s, '') }; });
   const emi = loans.reduce((s, l) => s + l.amt, 0);
   for (const t of all) if (t.kind === 'back' && t.d.slice(5, 7) === pm) { const fx = FX.find(f => f.cat === t.cat); if (fx) fx.back = (fx.back || 0) + t.amt; }
+  // Standing instructions (NEFT SI) pay on their day each month and the bank sends no email, only when one fails.
+  // So an SI item counts as paid from its day, unless a failure email for that amount came this month.
+  const siFail = rawMails.filter(m => String(m.date || '').slice(5, 7) === pm && /Standing Instruction has failed/i.test(String(m.text || '').replace(/\s+/g, ' ')))
+    .map(m => +((String(m.text).match(/Payment Amount:\s*INR\s*([\d,]+(?:\.\d+)?)/i) || [])[1] || '0').replace(/,/g, ''));
+  for (const fx of FX) if (fx.si && !fx.now) {
+    if (siFail.some(a => Math.abs(a - fx.amt) < 1)) fx.failed = true;
+    else if (day >= fx.si || !live) { fx.now = fx.amt; fx.last = `${YEAR}-${pm}-${String(fx.si).padStart(2, '0')}`; fx.bySi = true; }
+  }
   // Credit card bill for this month: paid from the bank this month, or (before it is paid) the bill generated last month.
   const pmPrev = String(mi - 1 || 12).padStart(2, '0');
   const cardPaid = sum(all.filter(t => t.cat === 'Credit card bill' && t.amt < 0 && !/card/i.test(t.acct) && t.d.slice(5, 7) === pm));
@@ -1025,7 +1036,7 @@ function plan() {
   const paidTag = (now, amt, last) => now ? `${now >= amt * .95 ? '✓ paid' : 'part paid'} ${inr(now)} on ${dt(last)}` : 'not paid yet';
   const cardRow = P.cardBill ? `<div class="fl"><span>Credit card payment<span class="tag">${P.cardPaid ? `✓ paid ${inr(P.cardPaid)} on ${dt(P.cardPaidOn)}` : `bill ${inr(P.cardDue)}, not paid yet`}${P.fixOnCard ? ` · Claude ${inr(P.fixOnCard)} counted above` : ''}</span></span><b class="num">${inr(cardNet)}</b></div>` : '';
   $('#pfix').innerHTML = `<div class="flow">` + cardRow +P.loans.map((l, i) => `<button class="fl" data-loan="${i}"><span>EMI · ${esc(l.name)}<span class="tag">${paidTag(l.now, l.amt, l.last)}${loanList() ? '' : ' · from bank emails, tap to set'}</span></span><b class="num">${inr(l.amt)}</b></button>`).join('') +
-    P.FX.map((f, i) => `<button class="fl" data-fix="${i}"><span>${esc(f.n)}<span class="tag">${paidTag(f.now, f.amt, f.last)}${f.back ? ` · ${inr(f.back)} received back` : ""}</span></span><b class="num">${inr(f.amt)}</b></button>`).join('') + '</div>';
+    P.FX.map((f, i) => `<button class="fl" data-fix="${i}"><span>${esc(f.n)}<span class="tag">${f.failed ? '! standing instruction failed this month' : f.bySi ? `✓ paid by standing instruction on ${dt(f.last)} (the bank sends no email)` : paidTag(f.now, f.amt, f.last) + (f.advance && f.now ? ' · charged in advance on the card' : '')}${f.back ? ` · ${inr(f.back)} received back` : ""}</span></span><b class="num">${inr(f.amt)}</b></button>`).join('') + '</div>';
   // Pay → EMIs and fixed transfers → left to spend → spending (bank + card) → saved
   // Against what is available, the daily limit for the month is the spending plan.
   const plannedSp = monthLim;
@@ -1078,7 +1089,7 @@ function openLoan(i) {
 }
 $('#loanAdd').addEventListener('click', () => openLoan(-1));
 document.addEventListener('click', e => { const b = e.target.closest('[data-loan]'); if (b) openLoan(+b.dataset.loan); });
-const fixPlain = f => ({ n: f.n, cat: fixCat(f), amt: +f.amt || 0, match: f.match || '', ppl: !!f.ppl });
+const fixPlain = f => ({ n: f.n, cat: fixCat(f), amt: +f.amt || 0, match: f.match || '', ppl: !!f.ppl, ...(f.si ? { si: +f.si } : {}), ...(f.advance ? { advance: true } : {}), ...(f.near ? { near: true } : {}) });
 $('#fixAdd').addEventListener('click', () => openFix(-1));
 document.addEventListener('click', e => { const b = e.target.closest('[data-fix]'); if (b) openFix(+b.dataset.fix); });
 $('#fixSave').addEventListener('click', () => {
@@ -1088,7 +1099,7 @@ $('#fixSave').addEventListener('click', () => {
   const L = fixedList().map(fixPlain), n = $('#fixN').value.trim().slice(0, 40) || 'Fixed payment';
   // The item's category is its name: payments filed under that name count as this payment.
   const f = { n, cat: n, amt: Math.max(0, Math.round(+$('#fixA').value || 0)), match: $('#fixM').value.trim().slice(0, 40), ppl: $('#fixP').checked };
-  if (fixI < 0) L.push(f); else L[fixI] = f; PLAN.fixed = L; savePlan(); $('#fixDlg').close(); rebuild();
+  if (fixI < 0) L.push(f); else { const o = L[fixI] || {}; L[fixI] = { ...f, ...(o.si ? { si: o.si } : {}), ...(o.advance ? { advance: true } : {}), ...(o.near ? { near: true } : {}) }; } PLAN.fixed = L; savePlan(); $('#fixDlg').close(); rebuild();
 });
 $('#fixDel').addEventListener('click', () => { if (loanMode) { PLAN.loans = loansNow().filter((_, i) => i !== fixI); savePlan(); $('#fixDlg').close(); return rebuild(); } PLAN.fixed = fixedList().filter((_, i) => i !== fixI).map(fixPlain); savePlan(); $('#fixDlg').close(); rebuild(); });
 $('#fixCancel').addEventListener('click', () => $('#fixDlg').close());
