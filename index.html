@@ -289,17 +289,13 @@ svg.pacec{display:block;width:100%;height:auto;overflow:visible}
     <div class="panel phero" id="hspend" hidden></div>
     <button class="pmini" id="pmini" data-tab="plan"></button>
     <ul class="brief" id="brief" hidden></ul>
-    <div>
-      <div class="panel"><h2 id="chartH">By month</h2><div class="fig" id="fig"><svg id="chart" role="img" aria-label="Money out by month; tap a month to open it"></svg></div><div class="key" id="key"></div></div>
-    </div>
     <div class="panel"><h2 id="broadH">Where the money goes</h2><p class="tag" style="margin:-4px 0 8px">Tap a group for its categories and months</p><div id="broad"></div><button class="more" data-tab="spending">See every category and place</button></div>
     <div class="panel" id="paceP"><h2 id="paceH">This month so far</h2><svg id="paceC" class="pacec" role="img"></svg><div class="key" id="paceK"></div></div>
   </div>
 
   <div class="tab" id="t-plan" hidden>
     <button class="rban" id="rbanP" data-tab="recon" hidden></button>
-    <div class="panel phero" id="pnow"></div>
-    <div class="panel dayc" id="dayPl"></div>
+    <div class="panel phero" id="pnow" hidden></div>
     <div class="panel"><h2 id="pbudH">Monthly budgets</h2><div id="pbud"></div></div>
     <div class="panel"><details class="fold" id="pfixD" style="margin:0"><summary id="pfixH">Fixed every month</summary><div id="pfix"></div><div class="chips" style="margin-top:10px"><button class="chip" id="loanAdd">+ Add a loan EMI</button><button class="chip" id="fixAdd">+ Add a fixed payment</button></div></details></div>
     <div class="panel"><h2 id="pflowH">Pay → transfers → spending</h2>
@@ -319,6 +315,7 @@ svg.pacec{display:block;width:100%;height:auto;overflow:visible}
   </div>
 
   <div class="tab" id="t-months" hidden>
+    <div class="panel"><h2 id="chartH">By month</h2><div class="fig" id="fig"><svg id="chart" role="img" aria-label="Money out by month; tap a month to open it"></svg></div><div class="key" id="key"></div></div>
     <div class="panel"><h2>Month by month</h2><p class="tag hint2">Tap a month to open it. "vs usual" compares with a typical full month.</p>
       <div class="scroll"><table class="stack" id="mtab"></table></div></div>
   </div>
@@ -343,7 +340,7 @@ svg.pacec{display:block;width:100%;height:auto;overflow:visible}
     <div class="morelist">
       <button data-tab="recon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h7M15 16l2 2 4-4"/></svg><span><b>Reconciliation</b><span id="reconSub">App figures against your statements</span></span></button>
       <button data-tab="data"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span><b>Add a statement · duplicate check</b><span>Bank or card statement (PDF, Excel or CSV)</span></span></button>
-      <button data-tab="months"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M10 20V5M15 20v-8M20 20V8"/></svg><span><b>Month by month</b><span>Each month's spending against a usual month</span></span></button>
+      <button data-tab="plan"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12h.01"/></svg><span><b>Plan settings</b><span>Take-home pay, EMIs, fixed transfers, budgets</span></span></button>
       <button data-tab="cards"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></svg><span><b>Credit cards</b><span>Bills and spend per card</span></span></button>
       <button data-tab="emis"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></svg><span><b>EMIs and people</b><span>Loan debits and money sent to people</span></span></button>
       <button data-tab="regular"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5"/></svg><span><b>Regular payments</b><span>Places you pay most months</span></span></button>
@@ -383,7 +380,7 @@ svg.pacec{display:block;width:100%;height:auto;overflow:visible}
 </section>
 <nav class="tabs bottom" role="tablist" id="tabs" aria-label="Sections">
   <button role="tab" data-tab="overview" aria-label="Overview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Home</button>
-  <button role="tab" data-tab="plan" aria-label="Plan and budget"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12h.01"/></svg>Plan</button>
+  <button role="tab" data-tab="months" aria-label="Trends, month by month"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg>Trends</button>
   <button role="tab" data-tab="spending" aria-label="Spending"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/></svg>Spend</button>
   <button role="tab" data-tab="entries" aria-label="All entries"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>Entries</button>
   <button role="tab" data-tab="more" aria-label="More"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>More</button>
@@ -784,17 +781,17 @@ function regular() {
 }
 function tabs() {
   // Months, Cards, EMIs and Regular live under More, with a way back.
-  const sub = ['recon', 'months', 'cards', 'emis', 'regular', 'data'].includes(S.tab), on = sub ? 'more' : S.tab;
+  const sub = ['recon', 'plan', 'cards', 'emis', 'regular', 'data'].includes(S.tab), on = sub ? 'more' : S.tab;
   for (const b of document.querySelectorAll('#tabs [data-tab]')) b.setAttribute('aria-selected', b.dataset.tab === on);
   for (const t of document.querySelectorAll('.tab')) t.hidden = t.id !== 't-' + S.tab;
-  for (const id of ['recon', 'months', 'cards', 'emis', 'regular', 'data']) { const t = $('#t-' + id); if (!t.querySelector('.backbtn')) t.insertAdjacentHTML('afterbegin', '<button class="backbtn" data-tab="more">‹ More</button>'); }
+  for (const id of ['recon', 'plan', 'cards', 'emis', 'regular', 'data']) { const t = $('#t-' + id); if (!t.querySelector('.backbtn')) t.insertAdjacentHTML('afterbegin', '<button class="backbtn" data-tab="more">‹ More</button>'); }
   syncHist();
 }
 // ---- Phone Back button: step back inside the app instead of closing it ----
 // Away from Home (another tab, a filter, or an open box) the app keeps one extra history entry; Back uses it up:
 // it closes the open box, or goes from a More page to More, from any other tab to Home, or clears the filter on Home.
 // Only on plain Home does Back leave the app.
-const SUBS = ['recon', 'months', 'cards', 'emis', 'regular', 'data'];
+const SUBS = ['recon', 'plan', 'cards', 'emis', 'regular', 'data'];
 let pushed = false;
 const atRoot = () => S.tab === 'overview' && !S.g && !S.c && !S.w && !S.a && !document.querySelector('dialog[open]');
 function syncHist() { if (!pushed && !atRoot()) { history.pushState({ cfo: 1 }, ''); pushed = true; } }
@@ -1170,7 +1167,7 @@ function dailyData() {
   return { cm, day, dim, lim, per, before, today, saved, avail: saved + lim - today, L };
 }
 function daily() {
-  const D = dailyData(), els = [$('#dayH'), $('#dayPl')];
+  const D = dailyData(), els = [$('#dayH')];
   if (!D) { for (const e of els) e.hidden = true; return; }
   const { cm, day, dim, lim, per, today, saved, avail } = D, over = avail < 0;
   // Day-by-day bars against the daily limit (dashed line); days still to come are blank.
