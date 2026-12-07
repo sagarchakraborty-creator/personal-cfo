@@ -446,11 +446,13 @@ function catOf(desc, who, amt, acct, tags) {
   // The search text can hold several terms separated by commas (a name, an account ending…); any one matches.
   if (amt < 0) for (const f of fixedList()) { const ks = String(f.match || '').split(/[,|]/).map(keyOf).filter(Boolean), w = keyOf(who + ' ' + acct + ' ' + desc); if (ks.some(k => w.includes(k))) { cat = fixCat(f); break; } }
   if (cat === 'Others' && /^UPI\/DR/.test(desc) && (/@(ybl|ibl|axl|ok\w+|pt\w+|fam|airtel|nyes|ikwik|paytm)$/i.test(desc) || /paytmqr|\/q\d/.test(desc))) cat = 'Family & people';
+  // Money coming back from someone you make a fixed transfer to (e.g. from your wife) is filed under that transfer, not income.
+  if (amt > 0) for (const f of fixedList().filter(f => f.ppl)) { const ks = String(f.match || '').split(/[,|]/).map(keyOf).filter(Boolean), w = keyOf(who + ' ' + desc); if (ks.some(k => w.includes(k))) { cat = fixCat(f); break; } }
   return cat;
 }
 const entry = (d, amt, who, cat, acct, how, extra) => {
   const oid = `${d}|${amt}|${keyOf(who)}`, ov = RULES.one[oid] || RULES.who[keyOf(who)], c = ov || cat;
-  return { d, amt, who, cat: c, auto: cat, oid, edited: !!ov, acct, kind: Cat.KIND[c] || (amt < 0 ? 'exp' : 'inc'), how, ...extra };
+  return { d, amt, who, cat: c, auto: cat, oid, edited: !!ov, acct, kind: FIXC.has(c) && amt > 0 ? 'back' : Cat.KIND[c] || (amt < 0 ? 'exp' : 'inc'), how, ...extra };
 };
 const dayN = d => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 864e5;
 const addDays = (d, n) => new Date((dayN(d) + n) * 864e5).toISOString().slice(0, 10);
@@ -519,7 +521,7 @@ function render() {
   const inM = L => S.m ? L.filter(t => t.d.slice(5, 7) === S.m) : L;
   const k = Object.entries(GROUPS).map(([g, [label, col]]) => { const L = base.filter(t => grp(t) === g), v = sum(inM(L)), avg = perMonth(L);
     return `<button class="kpi ${S.g === g ? 'on' : ''}" style="--c:${col}" data-g="${g}" aria-pressed="${S.g === g}"><em class="sw" style="background:${col}"></em><b>${inr(v)}</b><span>${label}</span><i>${S.m ? `usual ${inr(avg)}` : `${inr(avg)} a month`}</i></button>`; });
-  const inc = inM(pick('mgcw').filter(t => t.amt > 0 && t.kind !== 'xfer'));
+  const inc = inM(pick('mgcw').filter(t => t.amt > 0 && t.kind !== 'xfer' && t.kind !== 'back'));
   // Salary from his payslips (not emailed by the bank), carried in the encrypted plan.
   const sal = (DEF.pay || []).filter(p => inRange(p.m) && !CHK.salM.has(String(p.m)) && (!S.m || String(p.m).slice(5, 7) === S.m)).reduce((s, p) => s + (+p.net || 0), 0);
   k.push(`<div class="kpi" style="cursor:default;--c:var(--good)"><b class="in">${inr(sum(inc) + sal)}</b><span>Money in</span><i>${sal ? 'salary + credits' : 'credits'}${S.m ? ' · ' + mName(S.m) : ''}</i></div>`);
@@ -725,7 +727,7 @@ function paceChart() {
   $('#paceK').innerHTML = `<span><b style="background:var(--acc)"></b>This month</span><span><b style="background:var(--mut);height:2px"></b>Usual month, spread evenly</span><span>${Math.abs(d) < 500 ? 'On a usual pace' : d > 0 ? `${inr(d)} ahead of a usual month by today` : `${inr(-d)} below a usual month by today`}</span>`;
 }
 function monthsTab() {
-  const L = outOf(pick('m')), bm = byMonth(L), inc = {}; for (const t of pick('m')) if (t.amt > 0 && t.kind !== 'xfer') inc[t.d.slice(5, 7)] = (inc[t.d.slice(5, 7)] || 0) + t.amt;
+  const L = outOf(pick('m')), bm = byMonth(L), inc = {}; for (const t of pick('m')) if (t.amt > 0 && t.kind !== 'xfer' && t.kind !== 'back') inc[t.d.slice(5, 7)] = (inc[t.d.slice(5, 7)] || 0) + t.amt;
   const usual = median(fullM.map(m => bm[m].all)), cm = curM();
   const body = months.slice().reverse().map(m => { const b = bm[m], d = b.all - usual, top = Object.entries(b.cats).sort((x, y) => y[1] - x[1])[0];
     return `<tr class="click ${S.m === m ? 'on' : ''}" data-m="${m}"><td data-l="Month"><b>${mName(m)}</b>${m === cm ? ' <span class="pill">so far</span>' : ''}</td><td data-l="Everyday" class="num">${inr(b.day)}</td><td data-l="To people" class="num">${inr(b.ppl)}</td><td data-l="EMIs &amp; fixed" class="num">${inr(b.emi)}</td><td data-l="Total out" class="num"><b>${inr(b.all)}</b></td>
@@ -902,6 +904,7 @@ function planData() {
   // Each loan: its usual EMI and what was paid to it this month.
   const loans = lend.map(g => { const P = out.filter(t => t.cat === 'EMI & loans' && t.who === g.name && t.d.slice(5, 7) === pm);
     return { name: g.name, amt: median(g.amts), now: sum(P), last: P.reduce((s, t) => t.d > s ? t.d : s, '') }; });
+  for (const t of all) if (t.kind === 'back' && t.d.slice(5, 7) === pm) { const fx = FX.find(f => f.cat === t.cat); if (fx) fx.back = (fx.back || 0) + t.amt; }
   return { pm, dim, day, live, L, emi, emiNow, loans, FX, sp, f: day / dim };
 }
 // ok = within today's share of the budget, warn = ahead of pace, over = past the budget
@@ -955,7 +958,7 @@ function plan() {
   $('#pfixH').textContent = `Fixed every month: ${inr(fixT + P.emi)} · ${nPaid} of ${nAll} paid`;
   const paidTag = (now, amt, last) => now ? `${now >= amt * .95 ? '✓ paid' : 'part paid'} ${inr(now)} on ${dt(last)}` : 'not paid yet';
   $('#pfix').innerHTML = `<div class="flow">` + P.loans.map(l => `<div class="fl"><span>EMI · ${esc(l.name)}<span class="tag">${paidTag(l.now, l.amt, l.last)}</span></span><b class="num">${inr(l.amt)}</b></div>`).join('') +
-    P.FX.map((f, i) => `<button class="fl" data-fix="${i}"><span>${esc(f.n)}<span class="tag">${paidTag(f.now, f.amt, f.last)}</span></span><b class="num">${inr(f.amt)}</b></button>`).join('') + '</div>';
+    P.FX.map((f, i) => `<button class="fl" data-fix="${i}"><span>${esc(f.n)}<span class="tag">${paidTag(f.now, f.amt, f.last)}${f.back ? ` · ${inr(f.back)} received back` : ""}</span></span><b class="num">${inr(f.amt)}</b></button>`).join('') + '</div>';
   // Pay → EMIs and fixed transfers → left to spend → spending (bank + card) → saved
   const usualSp = P.sp.uBank + P.sp.uCard, plannedSp = bud ? bud + P.L.filter(o => !o.bud).reduce((s, o) => s + o.usual, 0) : usualSp;
   const save = free - plannedSp, rate = inc ? save / inc : 0;
