@@ -284,7 +284,9 @@ svg.pacec{display:block;width:100%;height:auto;overflow:visible}
 
   <div class="tab" id="t-overview">
     <button class="rban" id="rbanH" data-tab="recon" hidden></button>
+    <div class="panel phero" id="hcalc" hidden></div>
     <div class="panel dayc" id="dayH"></div>
+    <div class="panel phero" id="hspend" hidden></div>
     <button class="pmini" id="pmini" data-tab="plan"></button>
     <ul class="brief" id="brief" hidden></ul>
     <div>
@@ -995,14 +997,17 @@ function plan() {
   const used = P.exp.reduce((s, c) => s + c.amt, 0), rest = cash - used, restPlan = cash - monthLim;
   const row = (a, b, cls = '') => `<div class="fl ${cls}"><span>${a}</span><b class="num">${b}</b></div>`;
   const top = P.exp.slice(0, 7), other = P.exp.slice(7).reduce((s, c) => s + c.amt, 0);
-  $('#pnow').innerHTML = inc
-    ? `<h2 style="margin:0">${mon} ${YEAR}${P.live ? ` · day ${P.day} of ${P.dim}` : ''}</h2>
+  // Home shows the same month in three steps: the calculation, the daily limit (card in between), then the spending and the rest.
+  const hA = $('#hcalc'), hB = $('#hspend');
+  if (inc) { const s = $('#pnow').innerHTML = planNow(); const k = s.indexOf('<h3 data-cut'); hA.innerHTML = s.slice(0, k); hB.innerHTML = s.slice(k).replace('margin:14px 0 2px', 'margin:0 0 2px'); }
+  hA.hidden = hB.hidden = !inc; mini.hidden = !!inc;
+  function planNow() { return `<h2 style="margin:0">${mon} ${YEAR}${P.live ? ` · day ${P.day} of ${P.dim}` : ''}</h2>
       <div class="flow">${row('Take-home pay', inr(inc))}
       ${row(`Less loan EMIs<span class="tag">${P.loans.map(l => esc(l.name)).join(', ')}</span>`, '− ' + inr(P.emi))}
       ${row(`Less fixed transfers<span class="tag">${P.FX.map(f => esc(f.n)).join(', ')}</span>`, '− ' + inr(fixT))}
       ${row(`Less credit card bill ${P.cardPaid ? 'paid' : 'due'}<span class="tag">${P.cardPaid ? `paid ${inr(P.cardPaid)}` : `bill ${inr(P.cardDue)}, not paid yet`}${P.fixOnCard ? ` · ${inr(P.fixOnCard)} of it is a fixed item (Claude), already taken off above` : ''}</span>`, '− ' + inr(cardNet))}
       ${row('<b>Remaining cash</b>', inr(cash), 'tot')}</div>
-      <h3 style="margin:14px 0 2px">Out of it: daily spending (${inr(DL)} a day)</h3>
+      <h3 data-cut style="margin:14px 0 2px">Out of it: daily spending (${inr(DL)} a day)</h3>
       <p class="tag" style="margin:0 0 6px">${inr(used)} spent so far, UPI and bank ${inr(P.sp.bank)} + card ${inr(P.sp.card)} · ${inr(DL * P.day)} allowed by today · ${inr(monthLim)} for the month</p>
       ${meter(used, Math.max(monthLim, 1), P.f)}
       <div class="flow">${top.map(c => `<button class="fl" data-go="entries" data-cat="${esc(c.cat)}"><span>${esc(c.cat)}<span class="tag">${c.card && c.bank ? `UPI/bank ${inr(c.bank)} · card ${inr(c.card)}` : c.card ? 'card' : 'UPI/bank'}</span></span><b class="num">${inr(c.amt)}</b></button>`).join('')}
@@ -1015,8 +1020,8 @@ function plan() {
       ${P.cardNext ? (() => { const cn = Math.max(0, P.cardNext - P.fixOnCardNow), nx = inc - P.emi - fixT - cn; return `<div class="flow">${row('Take-home pay', inr(inc))}${row('Less EMIs and fixed transfers', '− ' + inr(P.emi + fixT))}
         ${row(`Less credit card payment<span class="tag">bill of ${dt(P.cardNextOn)}${P.fixOnCardNow ? `, less Claude ${inr(P.fixOnCardNow)}` : ''}</span>`, '− ' + inr(cn))}
         ${row('<b>Remaining cash</b>', inr(nx), 'tot')}${row(`After ${inr(DL)} a day`, inr(nx - DL * new Date(+YEAR, +P.pm + 1, 0).getDate()), nx - DL * new Date(+YEAR, +P.pm + 1, 0).getDate() >= 0 ? 'save' : 'neg')}</div>`; })()
-        : `<p class="tag" style="margin:0">The card bill for next month comes around the 16th (email by the 18th). Then next month's remaining cash shows here. Until then: ${inr(inc - P.emi - fixT)} after EMIs and fixed transfers, before the card payment.</p>`}`
-    : bud
+        : `<p class="tag" style="margin:0">The card bill for next month comes around the 16th (email by the 18th). Then next month's remaining cash shows here. Until then: ${inr(inc - P.emi - fixT)} after EMIs and fixed transfers, before the card payment.</p>`}`; }
+  if (!inc) $('#pnow').innerHTML = bud
     ? `<span class="tag">${mon}${P.live ? `, day ${P.day} of ${P.dim}` : ''}</span>
       <div class="big">${left >= 0 ? inr(left) + ' left' : inr(-left) + ' over budget'}</div>
       <span class="sub">${inr(spent)} spent of ${inr(bud)} budgeted · <b>${paceTxt[st]}</b></span>
