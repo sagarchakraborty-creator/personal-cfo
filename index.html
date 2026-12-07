@@ -224,6 +224,7 @@ body{padding-bottom:calc(78px + env(safe-area-inset-bottom))}body.locked .tabs{d
     <div class="panel"><h2>Monthly plan: pay → spending → savings</h2>
       <label class="field" for="pinc">Your monthly take-home pay (₹)</label>
       <div class="tools"><input id="pinc" type="number" inputmode="numeric" min="0" step="1000" placeholder="e.g. 150000"></div>
+      <p class="tag" id="pincNote" style="margin:-4px 0 6px"></p>
       <div id="pflow"></div></div>
     <p class="note">Pay and fixed payments come from what you told Claude and reach every phone, encrypted. Budgets, and any change you make here, are saved on this phone and kept through every update. Suggested amounts are your average of the last 6 full months, rounded up to ₹500.</p>
   </div>
@@ -360,7 +361,9 @@ function render() {
   const k = Object.entries(GROUPS).map(([g, [label, col]]) => { const L = base.filter(t => grp(t) === g), v = sum(inM(L)), avg = perMonth(L);
     return `<button class="kpi ${S.g === g ? 'on' : ''}" style="--c:${col}" data-g="${g}" aria-pressed="${S.g === g}"><em class="sw" style="background:${col}"></em><b>${inr(v)}</b><span>${label}</span><i>${S.m ? `usual month ${inr(avg)}` : `about ${inr(avg)} a month`}</i></button>`; });
   const inc = inM(pick('mgcw').filter(t => t.amt > 0 && t.kind !== 'xfer'));
-  k.push(`<div class="kpi" style="cursor:default;--c:var(--good)"><b class="in">${inr(sum(inc))}</b><span>Money in (UPI credits)</span><i>${S.m ? mName(S.m) : 'whole year'}</i></div>`);
+  // Salary from his payslips (not emailed by the bank), carried in the encrypted plan.
+  const sal = (DEF.pay || []).filter(p => String(p.m).startsWith(YEAR) && (!S.m || String(p.m).slice(5, 7) === S.m)).reduce((s, p) => s + (+p.net || 0), 0);
+  k.push(`<div class="kpi" style="cursor:default;--c:var(--good)"><b class="in">${inr(sum(inc) + sal)}</b><span>Money in (${sal ? 'salary + UPI credits' : 'UPI credits'})</span><i>${S.m ? mName(S.m) : 'whole year'}${sal && !S.m ? ` · salary ${inr(sal)}` : ''}</i></div>`);
   $('#kpis').innerHTML = k.join('');
   tabs(); trail(); draw(); brief(); topcats(); detail(); cats(); merch(); monthsTab(); cards(); emis(); regular(); accts(); list(); plan();
 }
@@ -691,6 +694,7 @@ function plan() {
   const dayPlan = B.filter(o => o.cat !== PPL).reduce((s, o) => s + o.bud, 0) || P.L.filter(o => o.cat !== PPL).reduce((s, o) => s + o.usual, 0);
   const save = inc - P.emi - fixT - pplPlan - dayPlan, rate = inc ? save / inc : 0;
   if (document.activeElement !== $('#pinc')) $('#pinc').value = inc || '';
+  $('#pincNote').textContent = PLAN.income ? 'Your own figure, saved on this phone. Clear the box to go back to the payslip figure.' : DEF.incomeNote || '';
   const seg = (v, c) => inc && v > 0 ? `<i style="width:${Math.min(100, v / inc * 100).toFixed(1)}%;background:${c}"></i>` : '';
   $('#pflow').innerHTML = inc ? `<div class="fbar">${seg(P.emi, 'var(--ink)')}${seg(fixT, 'var(--mut)')}${seg(dayPlan, 'var(--acc)')}${seg(pplPlan, 'var(--clay)')}${seg(save, 'var(--good)')}</div>
     <div class="flow"><div class="fl"><span>Take-home pay</span><b class="num">${inr(inc)}</b></div>
