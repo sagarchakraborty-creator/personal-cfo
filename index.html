@@ -95,13 +95,36 @@ dialog::backdrop{background:rgb(0 0 0/.45)}dialog p{margin:0 0 10px}dialog a{col
 footer{max-width:1240px;margin:0 auto;padding:12px max(5vw,16px) 40px}
 @media(max-width:760px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.two,.two.wide{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:2px 0}.stack td::before{content:attr(data-l);color:var(--mut)}}
-</style>
+/* LOOK v2: dark hero card, soft rounded panels, colour-keyed figures, pill tabs */
+:root{--r:16px;--sh:0 1px 2px rgb(0 0 0/.05),0 8px 24px rgb(40 20 10/.08);--bg:light-dark(#f2efea,#121110);--line:light-dark(#e6e1da,#2e2a26)}
+.hero{background:radial-gradient(120% 140% at 100% 0%,rgb(200 55 30/.95) 0%,rgb(200 55 30/0) 58%),radial-gradient(90% 120% at 0% 100%,rgb(217 162 122/.25),rgb(217 162 122/0) 60%),linear-gradient(160deg,#241e1a,#141110);color:#f6f1ea;border-radius:22px;padding:18px 20px 22px;box-shadow:var(--sh)}
+.hero h1{color:#fff}.hero .sub{color:rgb(246 241 234/.75)}.hero .brand img{border-radius:10px;box-shadow:0 0 0 1px rgb(255 255 255/.15)}
+.hero .phone{background:#fff;color:#141210;border-color:#fff;border-radius:999px;padding:0 20px;font-weight:700}
+.kpis{gap:10px;background:none;border:0;margin-top:14px}
+.kpi{border-radius:var(--r);box-shadow:var(--sh);border:1px solid var(--line);padding:16px 14px 12px;overflow:hidden}
+.kpi::before{content:"";position:absolute;inset:0 0 auto 0;height:5px;background:var(--c,var(--line))}
+.kpi .sw{display:none}.kpi.on{outline:2px solid var(--c,var(--ink))}.kpi:hover{background:var(--panel);transform:translateY(-1px)}
+.panel,.card,.brief,.lock{border-radius:var(--r);box-shadow:var(--sh)}.card{overflow:hidden}
+.card .hd{background:linear-gradient(135deg,var(--acc2),var(--panel))}
+.trail{background:color-mix(in srgb,var(--bg) 85%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-bottom:0}
+.tabs{border:0;gap:6px;padding-top:10px;padding-bottom:4px}
+.tabs button{border-radius:999px;min-height:40px;padding:0 16px;background:var(--panel);border:1px solid var(--line);box-shadow:none}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink);box-shadow:none}
+.crumb,.chip,.pill,.catbtn{border-radius:999px}input,select,button{border-radius:12px}
+.row{border-radius:10px;border-bottom-color:transparent;margin-bottom:2px}
+.row .bar{height:8px;border-radius:99px;overflow:hidden;margin-top:2px}.row .bar i{border-radius:99px}
+.facts div{border-top:0;background:var(--bg);border-radius:12px;padding:10px 12px}
+.brief{border-left:1px solid var(--line);position:relative;padding-left:38px}
+.brief::before{content:"";position:absolute;left:16px;top:14px;bottom:14px;width:4px;border-radius:4px;background:var(--acc)}
+dialog{border-radius:20px}.update{border-radius:12px}</style>
 </head>
 <body>
 <section class="band">
+  <div class="hero">
   <div class="brand"><img src="icons/icon-192.png" alt="" width="40" height="40"><span>Personal CFO</span></div>
   <h1 id="head">Personal CFO</h1>
   <div class="leadrow"><p class="sub" id="lead">Loading your bank and card alerts…</p><button id="phoneBtn" class="phone" hidden>Install app</button></div>
+  </div>
   <div class="update" id="upd" hidden><span>New version ready.</span><button id="updBtn">Refresh</button></div>
   <dialog id="phoneDlg" aria-labelledby="phoneH">
     <h2 id="phoneH">Install Personal CFO</h2>
@@ -271,9 +294,9 @@ function render() {
   $('#lead').textContent = `${all.length} entries from your HDFC and SBI Card alert emails, ${months.length ? MON[+months[0] - 1] : ''}–${months.length ? MON[+months.at(-1) - 1] : ''} ${YEAR}. Updated ${at ? new Date(at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—'}. Tap anything to dig in.`;
   const inM = L => S.m ? L.filter(t => t.d.slice(5, 7) === S.m) : L;
   const k = Object.entries(GROUPS).map(([g, [label, col]]) => { const L = base.filter(t => grp(t) === g), v = sum(inM(L)), avg = perMonth(L);
-    return `<button class="kpi ${S.g === g ? 'on' : ''}" data-g="${g}" aria-pressed="${S.g === g}"><em class="sw" style="background:${col}"></em><b>${inr(v)}</b><span>${label}</span><i>${S.m ? `usual month ${inr(avg)}` : `about ${inr(avg)} a month`}</i></button>`; });
+    return `<button class="kpi ${S.g === g ? 'on' : ''}" style="--c:${col}" data-g="${g}" aria-pressed="${S.g === g}"><em class="sw" style="background:${col}"></em><b>${inr(v)}</b><span>${label}</span><i>${S.m ? `usual month ${inr(avg)}` : `about ${inr(avg)} a month`}</i></button>`; });
   const inc = inM(pick('mgcw').filter(t => t.amt > 0 && t.kind !== 'xfer'));
-  k.push(`<div class="kpi" style="cursor:default"><b class="in">${inr(sum(inc))}</b><span>Money in (UPI credits)</span><i>${S.m ? mName(S.m) : 'whole year'}</i></div>`);
+  k.push(`<div class="kpi" style="cursor:default;--c:var(--good)"><b class="in">${inr(sum(inc))}</b><span>Money in (UPI credits)</span><i>${S.m ? mName(S.m) : 'whole year'}</i></div>`);
   $('#kpis').innerHTML = k.join('');
   tabs(); trail(); draw(); brief(); topcats(); detail(); cats(); merch(); monthsTab(); cards(); emis(); regular(); accts(); list();
 }
