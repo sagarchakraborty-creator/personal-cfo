@@ -299,7 +299,7 @@ svg.pacec{display:block;width:100%;height:auto;overflow:visible}
     <div class="panel phero" id="pnow"></div>
     <div class="panel dayc" id="dayPl"></div>
     <div class="panel"><h2 id="pbudH">Monthly budgets</h2><div id="pbud"></div></div>
-    <div class="panel"><details class="fold" id="pfixD" style="margin:0"><summary id="pfixH">Fixed every month</summary><div id="pfix"></div><button class="chip" id="fixAdd" style="margin-top:10px">+ Add a fixed payment</button></details></div>
+    <div class="panel"><details class="fold" id="pfixD" style="margin:0"><summary id="pfixH">Fixed every month</summary><div id="pfix"></div><div class="chips" style="margin-top:10px"><button class="chip" id="loanAdd">+ Add a loan EMI</button><button class="chip" id="fixAdd">+ Add a fixed payment</button></div></details></div>
     <div class="panel"><h2 id="pflowH">Pay → transfers → spending</h2>
       <div id="pflow"></div>
       <details class="fold"><summary>Change take-home pay</summary>
@@ -905,7 +905,9 @@ document.addEventListener('click', e => {
 // Saved on this phone (localStorage 'cfoPlan' = {b: {category: ₹ a month}, income}); data updates never touch it. ----
 // DEF = pay and fixed payments he gave Claude, carried inside the encrypted data file (d.plan); this phone's own edits win.
 let PLAN = { b: {}, income: 0, fixed: null }, DEF = {};
-try { const v = JSON.parse(localStorage.getItem('cfoPlan') || 'null'); if (v && v.b) PLAN = { b: v.b, income: +v.income || 0, fixed: Array.isArray(v.fixed) ? v.fixed : null, daily: +v.daily || 0, dailyOff: Array.isArray(v.dailyOff) ? v.dailyOff : null }; } catch {}
+try { const v = JSON.parse(localStorage.getItem('cfoPlan') || 'null'); if (v && v.b) PLAN = { b: v.b, income: +v.income || 0, fixed: Array.isArray(v.fixed) ? v.fixed : null, daily: +v.daily || 0, dailyOff: Array.isArray(v.dailyOff) ? v.dailyOff : null, loans: Array.isArray(v.loans) ? v.loans : null }; } catch {}
+// Loan EMIs he set (bank emails miss some NACH debits): [{n, amt, match}]. Without a list, EMIs are worked out from the alerts.
+const loanList = () => PLAN.loans || DEF.loans || null;
 const fixedList = () => PLAN.fixed || DEF.fixed || [], fixCat = f => f.cat || f.n, incomeV = () => PLAN.income || +DEF.income || 0;
 const savePlan = () => { try { localStorage.setItem('cfoPlan', JSON.stringify(PLAN)); } catch {} };
 const PPL = 'Family & people', up500 = v => Math.ceil(v / 500) * 500;
@@ -926,10 +928,14 @@ function planData() {
   for (const c of Object.keys(PLAN.b)) C[c] ||= { cat: c, now: 0, hist: 0, prev: 0 };
   const L = Object.values(C).map(o => ({ ...o, usual: last6.length ? o.hist / last6.length : o.now, bud: +PLAN.b[o.cat] || 0 }));
   const lend = group(out.filter(t => t.cat === 'EMI & loans' && fullM.slice(-2).includes(t.d.slice(5, 7))), 'who');
-  const emi = lend.reduce((s, g) => s + median(g.amts), 0), emiNow = sum(out.filter(t => t.cat === 'EMI & loans' && t.d.slice(5, 7) === pm));
-  // Each loan: its usual EMI and what was paid to it this month.
-  const loans = lend.map(g => { const P = out.filter(t => t.cat === 'EMI & loans' && t.who === g.name && t.d.slice(5, 7) === pm);
-    return { name: g.name, amt: median(g.amts), now: sum(P), last: P.reduce((s, t) => t.d > s ? t.d : s, '') }; });
+  const emiNow = sum(out.filter(t => t.cat === 'EMI & loans' && t.d.slice(5, 7) === pm));
+  // Each loan: its EMI and what was paid to it this month. His own list wins; otherwise the loans seen in the alerts.
+  const LL = loanList(), terms = s => String(s || '').toLowerCase().split(/[,|]/).map(x => x.trim()).filter(Boolean);
+  const loans = LL ? LL.map((l, i) => { const k = terms(l.match || l.n), P = out.filter(t => t.d.slice(5, 7) === pm && t.amt < 0 && k.some(w => (t.who + ' ' + (t.desc || '')).toLowerCase().includes(w)));
+      return { i, name: l.n, amt: +l.amt || 0, now: sum(P), last: P.reduce((s, t) => t.d > s ? t.d : s, '') }; })
+    : lend.map(g => { const P = out.filter(t => t.cat === 'EMI & loans' && t.who === g.name && t.d.slice(5, 7) === pm);
+      return { name: g.name, amt: median(g.amts), now: sum(P), last: P.reduce((s, t) => t.d > s ? t.d : s, '') }; });
+  const emi = loans.reduce((s, l) => s + l.amt, 0);
   for (const t of all) if (t.kind === 'back' && t.d.slice(5, 7) === pm) { const fx = FX.find(f => f.cat === t.cat); if (fx) fx.back = (fx.back || 0) + t.amt; }
   // Credit card bill for this month: paid from the bank this month, or (before it is paid) the bill generated last month.
   const pmPrev = String(mi - 1 || 12).padStart(2, '0');
@@ -973,7 +979,7 @@ function plan() {
   $('#pnow').innerHTML = inc
     ? `<h2 style="margin:0">${mon} ${YEAR}${P.live ? ` · day ${P.day} of ${P.dim}` : ''}</h2>
       <div class="flow">${row('Take-home pay', inr(inc))}
-      ${row('Less loan EMIs', '− ' + inr(P.emi))}
+      ${row(`Less loan EMIs<span class="tag">${P.loans.map(l => esc(l.name)).join(', ')}</span>`, '− ' + inr(P.emi))}
       ${row(`Less fixed transfers<span class="tag">${P.FX.map(f => esc(f.n)).join(', ')}</span>`, '− ' + inr(fixT))}
       ${row(`Less credit card bill ${P.cardPaid ? 'paid' : 'due'}<span class="tag">${P.cardPaid ? `paid ${inr(P.cardPaid)}` : `bill ${inr(P.cardDue)}, not paid yet`}${P.fixOnCard ? ` · ${inr(P.fixOnCard)} of it is a fixed item (Claude), already taken off above` : ''}</span>`, '− ' + inr(cardNet))}
       ${row('<b>Remaining cash</b>', inr(cash), 'tot')}</div>
@@ -1007,7 +1013,7 @@ function plan() {
   const nPaid = P.loans.filter(l => l.now >= l.amt * .95).length + P.FX.filter(f => f.now >= f.amt * .95).length, nAll = P.loans.length + P.FX.length;
   $('#pfixH').textContent = `Fixed every month: ${inr(fixT + P.emi)} · ${nPaid} of ${nAll} paid`;
   const paidTag = (now, amt, last) => now ? `${now >= amt * .95 ? '✓ paid' : 'part paid'} ${inr(now)} on ${dt(last)}` : 'not paid yet';
-  $('#pfix').innerHTML = `<div class="flow">` + P.loans.map(l => `<div class="fl"><span>EMI · ${esc(l.name)}<span class="tag">${paidTag(l.now, l.amt, l.last)}</span></span><b class="num">${inr(l.amt)}</b></div>`).join('') +
+  $('#pfix').innerHTML = `<div class="flow">` + P.loans.map((l, i) => `<button class="fl" data-loan="${i}"><span>EMI · ${esc(l.name)}<span class="tag">${paidTag(l.now, l.amt, l.last)}${loanList() ? '' : ' · from bank emails, tap to set'}</span></span><b class="num">${inr(l.amt)}</b></button>`).join('') +
     P.FX.map((f, i) => `<button class="fl" data-fix="${i}"><span>${esc(f.n)}<span class="tag">${paidTag(f.now, f.amt, f.last)}${f.back ? ` · ${inr(f.back)} received back` : ""}</span></span><b class="num">${inr(f.amt)}</b></button>`).join('') + '</div>';
   // Pay → EMIs and fixed transfers → left to spend → spending (bank + card) → saved
   // Against what is available, the daily limit for the month is the spending plan.
@@ -1046,21 +1052,34 @@ $('#budSug').addEventListener('click', e => { const c = e.target.closest('[data-
 $('#budSave').addEventListener('click', () => { const v = Math.round(+$('#budIn').value); if (v > 0) PLAN.b[budCat] = v; else delete PLAN.b[budCat]; savePlan(); $('#budDlg').close(); plan(); });
 $('#budDel').addEventListener('click', () => { delete PLAN.b[budCat]; savePlan(); $('#budDlg').close(); plan(); });
 $('#budCancel').addEventListener('click', () => $('#budDlg').close());
-let fixI = -1;
+let fixI = -1, loanMode = false;
 function openFix(i) {
+  loanMode = false; $('#fixH').textContent = 'Fixed monthly payment'; $('#fixP').closest('label').hidden = false;
   const f = fixedList()[i] || { n: '', amt: '', match: '' }; fixI = i;
   $('#fixN').value = f.n || ''; $('#fixA').value = f.amt || ''; $('#fixM').value = f.match || ''; $('#fixP').checked = !!f.ppl; $('#fixDel').hidden = i < 0; $('#fixDlg').showModal();
 }
+// Loan EMIs use the same box. The first edit turns the EMIs seen in the alerts into his own list.
+const loansNow = () => loanList() || planData().loans.map(l => ({ n: l.name, amt: Math.round(l.amt), match: l.name }));
+function openLoan(i) {
+  loanMode = true; $('#fixH').textContent = 'Loan EMI'; $('#fixP').closest('label').hidden = true;
+  const l = loansNow()[i] || { n: '', amt: '', match: '' }; fixI = i;
+  $('#fixN').value = l.n || ''; $('#fixA').value = l.amt || ''; $('#fixM').value = l.match || ''; $('#fixDel').hidden = i < 0; $('#fixDlg').showModal();
+}
+$('#loanAdd').addEventListener('click', () => openLoan(-1));
+document.addEventListener('click', e => { const b = e.target.closest('[data-loan]'); if (b) openLoan(+b.dataset.loan); });
 const fixPlain = f => ({ n: f.n, cat: fixCat(f), amt: +f.amt || 0, match: f.match || '', ppl: !!f.ppl });
 $('#fixAdd').addEventListener('click', () => openFix(-1));
 document.addEventListener('click', e => { const b = e.target.closest('[data-fix]'); if (b) openFix(+b.dataset.fix); });
 $('#fixSave').addEventListener('click', () => {
+  if (loanMode) { const L = loansNow().map(l => ({ n: l.n, amt: +l.amt || 0, match: l.match || '' }));
+    const l = { n: $('#fixN').value.trim().slice(0, 40) || 'Loan', amt: Math.max(0, Math.round(+$('#fixA').value || 0)), match: $('#fixM').value.trim().slice(0, 60) };
+    if (fixI < 0) L.push(l); else L[fixI] = l; PLAN.loans = L; savePlan(); $('#fixDlg').close(); return rebuild(); }
   const L = fixedList().map(fixPlain), n = $('#fixN').value.trim().slice(0, 40) || 'Fixed payment';
   // The item's category is its name: payments filed under that name count as this payment.
   const f = { n, cat: n, amt: Math.max(0, Math.round(+$('#fixA').value || 0)), match: $('#fixM').value.trim().slice(0, 40), ppl: $('#fixP').checked };
   if (fixI < 0) L.push(f); else L[fixI] = f; PLAN.fixed = L; savePlan(); $('#fixDlg').close(); rebuild();
 });
-$('#fixDel').addEventListener('click', () => { PLAN.fixed = fixedList().filter((_, i) => i !== fixI).map(fixPlain); savePlan(); $('#fixDlg').close(); rebuild(); });
+$('#fixDel').addEventListener('click', () => { if (loanMode) { PLAN.loans = loansNow().filter((_, i) => i !== fixI); savePlan(); $('#fixDlg').close(); return rebuild(); } PLAN.fixed = fixedList().filter((_, i) => i !== fixI).map(fixPlain); savePlan(); $('#fixDlg').close(); rebuild(); });
 $('#fixCancel').addEventListener('click', () => $('#fixDlg').close());
 $('#pinc').addEventListener('change', e => { PLAN.income = Math.max(0, Math.round(+e.target.value || 0)); savePlan(); plan(); });
 
