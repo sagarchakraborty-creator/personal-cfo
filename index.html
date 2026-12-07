@@ -298,7 +298,10 @@ const GROUPS = { day: ['Everyday spending', 'var(--acc)'], ppl: ['Sent to people
 let PPLC = new Set();
 const grp = t => t.cat === 'EMI & loans' ? 'emi' : t.cat === 'Family & people' || PPLC.has(t.cat) ? 'ppl' : 'day';
 // Fixes on top of the shared rules, for names that show up in these alerts.
-const FIX = [[/anthropic|claude/i, 'Claude'], [/fastag/i, 'Transport & fuel'], [/rapido|roppen|cityflo|uber|ola |metro|flexiride|parking|fuel|petro|service station/i, 'Transport & fuel'],
+const FIX = [[/anthropic|claude/i, 'Claude'],
+  // Car: fuel, FASTag/tolls, parking, service, wash, tyres, car insurance and dealers.
+  [/fastag|toll|park\s?\+|parkplus|parking|fuel|petro|petrol|diesel|hpcl|bpcl|indian ?oil|iocl|nayara|shell india|service station|filling station|car ?wash|car ?care|car ?service|gomechanic|carnation|tyre|puncture|spinny|cars24|maruti|nexa|hyundai|tata motors|mahindra|kia motors|toyota|honda cars|car insurance|motor insurance/i, 'Car'],
+  [/rapido|roppen|cityflo|uber|ola |metro|flexiride/i, 'Transport & fuel'],
   [/district|dining|zomato|eternal|swiggy|chaayo|cafe|sweets|bikaner|foods? and bev|dhaba|taco|domino|pizza|mcdonald|barbeque/i, 'Food & dining'],
   [/blink|zepto|grofers|country ?delight|hypermarket|fresh/i, 'Groceries'], [/google ?play|netflix|hotstar|notion|airtel|jio|power corp|uppcl|rentomojo/i, 'Bills & utilities'],
   [/pharma|hospital|clinic|veterinary|pets|diabetes|medic/i, 'Health'], [/nobroker|apartment|owners assoc/i, 'Rent & housing'], [/gym|fitness/i, 'Health'],
@@ -603,7 +606,7 @@ function rebuild() { PPLC = new Set(fixedList().filter(f => f.ppl).map(fixCat));
 function openEdit(who, t) {
   const k = keyOf(who), same = all.filter(x => x.oid && keyOf(x.who) === k), cur = (t || same[0])?.cat || '';
   edit = { who, k, t };
-  const names = [...new Set([...Cat.names, 'Family & people', 'EMI & loans', 'Claude', ...fixedList().map(fixCat), ...all.map(x => x.cat), ...Object.values(RULES.who)])].filter(c => c && c !== 'Card spends (bill only)').sort();
+  const names = [...new Set([...Cat.names, 'Family & people', 'EMI & loans', 'Claude', 'Car', ...fixedList().map(fixCat), ...all.map(x => x.cat), ...Object.values(RULES.who)])].filter(c => c && c !== 'Card spends (bill only)').sort();
   $('#catSel').innerHTML = names.map(c => `<option${c === cur ? ' selected' : ''}>${esc(c)}</option>`).join('');
   $('#catNew').value = '';
   $('#catWhat').textContent = `${who} · ${same.length} ${same.length === 1 ? 'payment' : 'payments'} · now “${cur}”`;
