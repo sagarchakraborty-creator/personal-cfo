@@ -1,5 +1,5 @@
 // Personal CFO service worker. Bump VERSION whenever the app files change, so phones pick up the new copy.
-const VERSION = '2026-12-07.14';
+const VERSION = '2026-12-07.16';
 const CACHE = 'personal-cfo-' + VERSION;
 const PRECACHE = ['./', './index.html', './alerts.js', './cat.js', './manifest.json',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-512-maskable.png'];

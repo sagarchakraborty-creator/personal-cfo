@@ -164,6 +164,17 @@ details.fold>summary::-webkit-details-marker{display:none}details.fold>summary::
 .morelist b{display:block;font-size:16px}.morelist span{color:var(--mut);font-size:13px}
 .backbtn{border:0;background:none;color:var(--acc);font-weight:600;padding:8px 0;min-height:40px}
 footer .note{font-size:12px}
+.upbtn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 22px;border-radius:999px;background:var(--ink);color:var(--bg);font-weight:700;cursor:pointer}
+.brow .chev{display:inline-block;color:var(--mut);transition:transform .15s;margin-left:4px}.brow.on .chev{transform:rotate(90deg)}
+.bdet{margin:2px 0 10px 10px;padding:6px 0 6px 12px;border-left:3px solid var(--acc2)}.bdet .row{padding:6px 6px}.bdet .row .bar{height:5px}
+svg.mini{display:block;width:100%;height:auto;margin:4px 0 8px;overflow:visible}
+.mb path{fill:var(--acc)}.mb.on path{fill:var(--ink)}.mb text{font-size:10px;fill:var(--mut);text-anchor:middle}.mb text.v{fill:var(--ink);font-weight:700}.mb{cursor:pointer}.mb:hover path{opacity:.8}
+svg.pacec{display:block;width:100%;height:auto;overflow:visible}
+.pacec .base{stroke:var(--line);stroke-width:1}.pacec .usual{stroke:var(--mut);stroke-width:2;stroke-dasharray:5 5;fill:none}
+.pacec .now{stroke:var(--acc);stroke-width:2.5;fill:none;stroke-linejoin:round;stroke-linecap:round}.pacec .dot{fill:var(--acc);stroke:var(--panel);stroke-width:2}
+.pacec text{font-size:11px;fill:var(--mut)}.pacec .lab.b{fill:var(--ink);font-weight:700;font-size:12px}
+.chkl{list-style:none;padding:0;margin:0}.chkl li{position:relative;padding:8px 0 8px 28px;border-bottom:1px solid var(--line);font-size:14px}
+.chkl li::before{position:absolute;left:2px;top:8px;font-weight:700}.chkl li.okk::before{content:"✓";color:var(--good)}.chkl li.chk::before{content:"!";color:#d99a1e}
 /* Entries as compact 2-line rows on phones: place + amount, then date · how · category */
 @media(max-width:600px){
 #tb tr{grid-template-columns:auto auto minmax(0,1fr) auto;grid-template-areas:"w w w a" "d h c c";gap:4px 8px;align-items:center}
@@ -210,6 +221,14 @@ footer .note{font-size:12px}
     <div class="btns"><button class="pri" id="catSave">Save</button><button id="catReset">Back to automatic</button><button id="catCancel">Cancel</button></div>
     <p class="note" id="catNote"></p>
   </dialog>
+  <dialog id="stDlg" aria-labelledby="stH">
+    <h2 id="stH">Check this statement</h2>
+    <p class="sub" id="stWhat"></p>
+    <div id="stPw" hidden><label class="field" for="stPwIn">This PDF is locked. Type its password (used on this phone only, not saved)</label>
+      <div class="tools"><input id="stPwIn" type="password" autocomplete="off" style="flex:1"><button id="stPwGo" class="phone">Open</button></div></div>
+    <div id="stBody"></div>
+    <div class="btns"><button class="pri" id="stSave" hidden>Add</button><button id="stCancel">Cancel</button></div>
+  </dialog>
   <dialog id="budDlg" aria-labelledby="budH">
     <h2 id="budH">Monthly budget</h2>
     <p id="budWhat" class="sub"></p>
@@ -241,7 +260,8 @@ footer .note{font-size:12px}
     <div>
       <div class="panel"><h2 id="chartH">By month</h2><div class="fig" id="fig"><svg id="chart" role="img" aria-label="Money out by month; tap a month to open it"></svg></div><div class="key" id="key"></div></div>
     </div>
-    <div class="panel"><h2>Biggest categories</h2><div id="topcats"></div><button class="more" data-tab="spending">See every category and place</button></div>
+    <div class="panel"><h2 id="broadH">Where the money goes</h2><p class="tag" style="margin:-4px 0 8px">Tap a group for its categories and months</p><div id="broad"></div><button class="more" data-tab="spending">See every category and place</button></div>
+    <div class="panel" id="paceP"><h2 id="paceH">This month so far</h2><svg id="paceC" class="pacec" role="img"></svg><div class="key" id="paceK"></div></div>
   </div>
 
   <div class="tab" id="t-plan" hidden>
@@ -287,6 +307,7 @@ footer .note{font-size:12px}
 
   <div class="tab" id="t-more" hidden>
     <div class="morelist">
+      <button data-tab="data"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span><b>Add a statement · duplicate check</b><span>Bank or card statement (PDF, Excel or CSV)</span></span></button>
       <button data-tab="months"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M10 20V5M15 20v-8M20 20V8"/></svg><span><b>Month by month</b><span>Each month's spending against a usual month</span></span></button>
       <button data-tab="cards"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></svg><span><b>Credit cards</b><span>Bills and spend per card</span></span></button>
       <button data-tab="emis"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></svg><span><b>EMIs and people</b><span>Loan debits and money sent to people</span></span></button>
@@ -294,9 +315,19 @@ footer .note{font-size:12px}
     </div>
   </div>
 
+  <div class="tab" id="t-data" hidden>
+    <div class="panel"><h2>Add a statement</h2>
+      <p class="sub" style="margin-top:0">HDFC bank or any credit card statement. It is read on this phone only and never uploaded.</p>
+      <label class="phone upbtn" for="stFile">Choose file</label><input id="stFile" type="file" accept=".pdf,.csv,.txt,.xls,.xlsx,application/pdf,text/csv" hidden>
+      <p class="tag" style="margin-top:10px">Bank: NetBanking → Accounts → Statement → download as PDF, Excel or Delimited. Card: the monthly statement PDF from the email.</p>
+      <p class="note" id="stMsg"></p>
+      <div id="stList"></div></div>
+    <div class="panel"><h2>Duplicate check</h2><div id="chk"></div></div>
+  </div>
+
   <div class="tab" id="t-entries" hidden>
   <div class="panel">
-    <h2>All entries</h2>
+    <div class="dhead"><h2>All entries</h2><button class="chip" data-tab="data">+ Statement</button></div>
     <div class="tools"><input id="q" type="search" placeholder="Search a name, amount or category" aria-label="Search entries"></div>
     <details class="fold" id="entF"><summary id="entFS">Filters</summary>
     <p class="field">Account</p><div class="chips accs"></div>
@@ -374,27 +405,64 @@ let shown = 100, merAll = false;
 const HOW = ['UPI', 'Credit card', 'Bank transfer', 'Auto-debit', 'Debit card', 'Card bill', 'Other'];
 const howOf = r => r.card ? 'Credit card' : /^UPI\//.test(r.desc) ? 'UPI' : /^(IMPS|NEFT|RTGS)/i.test(r.desc) ? 'Bank transfer'
   : /^ACH|NACH/i.test(r.desc) ? 'Auto-debit' : /debit card/i.test(r.acctHint) ? 'Debit card' : 'Other';
+// One categoriser for alert emails and statement lines, so both land in the same categories.
+function catOf(desc, who, amt, acct, tags) {
+  let cat = Cat.guess(desc, amt, tags);
+  const s = desc + ' ' + who;
+  for (const [re, c] of FIX) if (re.test(s)) { cat = amt > 0 && Cat.KIND[c] === 'exp' ? 'Refunds & cashback' : c; break; }
+  if (/^IMPS|^NEFT/.test(desc) && amt < 0) cat = 'Family & people';
+  if (cat === 'Transport & fuel') cat = 'Transport'; // fuel now lives under Car
+  // A payment that matches a fixed item's search text goes to that item's category (Wife, Papa, Claude…).
+  if (amt < 0) for (const f of fixedList()) { const k = keyOf(f.match); if (k && keyOf(who + ' ' + acct).includes(k)) { cat = fixCat(f); break; } }
+  if (cat === 'Others' && /^UPI\/DR/.test(desc) && (/@(ybl|ibl|axl|ok\w+|pt\w+|fam|airtel|nyes|ikwik|paytm)$/i.test(desc) || /paytmqr|\/q\d/.test(desc))) cat = 'Family & people';
+  return cat;
+}
+const entry = (d, amt, who, cat, acct, how, extra) => {
+  const oid = `${d}|${amt}|${keyOf(who)}`, ov = RULES.one[oid] || RULES.who[keyOf(who)], c = ov || cat;
+  return { d, amt, who, cat: c, auto: cat, oid, edited: !!ov, acct, kind: Cat.KIND[c] || (amt < 0 ? 'exp' : 'inc'), how, ...extra };
+};
+const dayN = d => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 864e5;
+const addDays = (d, n) => new Date((dayN(d) + n) * 864e5).toISOString().slice(0, 10);
+// Statements added on this phone: { files: [{id, name, acct, kind, from, to, added}], rows: [{f, d, amt, desc}] }
+let STMT = { files: [], rows: [] };
+try { const v = JSON.parse(localStorage.getItem('cfoStmt') || 'null'); if (v && Array.isArray(v.files)) STMT = v; } catch {}
+let CHK = {};
 function build(mails) {
   const out = [], seen = new Set(), bs = new Map();
+  CHK = { alerts: 0, refDup: 0, matched: 0, added: 0, billsReplaced: [], salM: new Set() };
   for (const m of mails) {
     const b = parseBill(m.text); if (b) { if (b.d.startsWith(YEAR) && !SKIP_CARDS.includes(b.acct)) bs.set(b.acct + b.d, b); continue; }
     const r = Alerts.parse(m); if (!r || !r.date.startsWith(YEAR)) continue;
-    const k = r.ref ? r.acctHint + r.ref : ''; if (k) { if (seen.has(k)) continue; seen.add(k); }
+    // The same alert can arrive twice; the bank reference number keeps only one.
+    // Alerts without a reference (auto-debits) are the same alert when account, date, amount and narration all match.
+    const k = r.ref ? r.acctHint + r.ref : `n|${r.acctHint}|${r.date}|${r.amt}|${r.desc}`; if (seen.has(k)) { CHK.refDup++; continue; } seen.add(k);
     const acct = /debit card/i.test(r.acctHint) ? r.acctHint.replace(/ debit card \d+/i, ' 2416') : r.acctHint;
     const who = r.m || Cat.merchant(r.desc);
-    let cat = Cat.guess(r.desc, r.amt, r.tags);
-    const s = r.desc + ' ' + who;
-    for (const [re, c] of FIX) if (re.test(s)) { cat = r.amt > 0 && Cat.KIND[c] === 'exp' ? 'Refunds & cashback' : c; break; }
-    if (/^IMPS|^NEFT/.test(r.desc) && r.amt < 0) cat = 'Family & people';
-    if (cat === 'Transport & fuel') cat = 'Transport'; // fuel now lives under Car    // A payment that matches a fixed item's search text goes to that item's category (Wife, Papa, Claude…).
-    if (r.amt < 0) for (const f of fixedList()) { const k = keyOf(f.match); if (k && keyOf(who + ' ' + acct).includes(k)) { cat = fixCat(f); break; } }
-    if (cat === 'Others' && /^UPI\/DR/.test(r.desc) && (/@(ybl|ibl|axl|ok\w+|pt\w+|fam|airtel|nyes|ikwik|paytm)$/i.test(r.desc) || /paytmqr|\/q\d/.test(r.desc))) cat = 'Family & people';
-    const oid = `${r.date}|${r.amt}|${keyOf(who)}`, auto = cat, ov = RULES.one[oid] || RULES.who[keyOf(who)];
-    if (ov) cat = ov;
-    out.push({ d: r.date, amt: r.amt, who, cat, auto, oid, edited: !!ov, acct: acct.replace(/(\d{4})$/, '••$1'), kind: Cat.KIND[cat] || (r.amt < 0 ? 'exp' : 'inc'), how: howOf(r) });
+    out.push(entry(r.date, r.amt, who, catOf(r.desc, who, r.amt, acct, r.tags), acct.replace(/(\d{4})$/, '••$1'), howOf(r)));
+    CHK.alerts++;
+  }
+  // Statement lines: a line that is already an alert (same account, same amount, within a day) is kept once;
+  // only lines the alerts missed are added.
+  const idx = new Map(); for (const t of out) { const k = t.acct + '|' + Math.round(t.amt); (idx.get(k) || idx.set(k, []).get(k)).push(t); }
+  const pay = (DEF.pay || []);
+  for (const f of STMT.files) {
+    const card = f.kind === 'card';
+    for (const r of STMT.rows) { if (r.f !== f.id || !r.d.startsWith(YEAR)) continue;
+      const hit = (idx.get(f.acct + '|' + Math.round(r.amt)) || []).find(t => !t.stmt && Math.abs(t.amt - r.amt) < 1 && Math.abs(dayN(t.d) - dayN(r.d)) <= 1);
+      if (hit) { hit.stmt = true; CHK.matched++; continue; }
+      const who = Cat.merchant(r.desc) || r.desc.slice(0, 40);
+      let cat = catOf(r.desc, who, r.amt, f.acct, []);
+      if (card && r.amt > 0 && /payment|thank|received|bbps|autopay|neft|imps/i.test(r.desc)) cat = 'Credit card bill';
+      // Salary credit: an amount close to that month's payslip. Then the payslip figure is not added on top.
+      if (!card && r.amt > 0) { const p = pay.find(p => String(p.m) === r.d.slice(0, 7) || String(p.m) === addDays(r.d, -10).slice(0, 7));
+        if (p && Math.abs(r.amt - p.net) <= p.net * .1) { cat = 'Salary'; CHK.salM.add(String(p.m)); } }
+      const how = card ? 'Credit card' : howOf({ desc: r.desc, acctHint: '' });
+      out.push(entry(r.d, r.amt, who, cat, f.acct, how, { src: 'stmt' })); CHK.added++; }
+    // A card statement lists every purchase, so the CRED bill total for that cycle would count them twice: drop it.
+    if (card) for (const [k, b] of bs) if (b.acct === f.acct && b.d >= f.from && b.d <= addDays(f.to, 7)) { bs.delete(k); CHK.billsReplaced.push(b); }
   }
   bills = [...bs.values()].sort((a, b) => a.d < b.d ? -1 : 1);
-  const itemised = new Set(out.map(t => t.acct));
+  const itemised = new Set(out.filter(t => !t.src).map(t => t.acct)); // cards with spend alerts
   for (const b of bills) { b.items = itemised.has(b.acct);
     if (!b.items) out.push({ d: b.d, amt: -b.amt, who: `${b.acct} bill`, cat: 'Card spends (bill only)', acct: b.acct, kind: 'exp', bill: true, how: 'Card bill' }); }
   return out.sort((a, b) => a.d < b.d ? 1 : -1);
@@ -418,10 +486,10 @@ function render() {
     return `<button class="kpi ${S.g === g ? 'on' : ''}" style="--c:${col}" data-g="${g}" aria-pressed="${S.g === g}"><em class="sw" style="background:${col}"></em><b>${inr(v)}</b><span>${label}</span><i>${S.m ? `usual ${inr(avg)}` : `${inr(avg)} a month`}</i></button>`; });
   const inc = inM(pick('mgcw').filter(t => t.amt > 0 && t.kind !== 'xfer'));
   // Salary from his payslips (not emailed by the bank), carried in the encrypted plan.
-  const sal = (DEF.pay || []).filter(p => String(p.m).startsWith(YEAR) && (!S.m || String(p.m).slice(5, 7) === S.m)).reduce((s, p) => s + (+p.net || 0), 0);
+  const sal = (DEF.pay || []).filter(p => String(p.m).startsWith(YEAR) && !CHK.salM.has(String(p.m)) && (!S.m || String(p.m).slice(5, 7) === S.m)).reduce((s, p) => s + (+p.net || 0), 0);
   k.push(`<div class="kpi" style="cursor:default;--c:var(--good)"><b class="in">${inr(sum(inc) + sal)}</b><span>Money in</span><i>${sal ? 'salary + credits' : 'credits'}${S.m ? ' · ' + mName(S.m) : ''}</i></div>`);
   $('#kpis').innerHTML = k.join('');
-  tabs(); trail(); draw(); brief(); topcats(); detail(); cats(); merch(); monthsTab(); cards(); emis(); regular(); accts(); list(); plan();
+  tabs(); trail(); draw(); brief(); broad(); paceChart(); detail(); cats(); merch(); monthsTab(); cards(); emis(); regular(); accts(); list(); plan(); dataTab();
 }
 
 function trail() {
@@ -566,9 +634,58 @@ function brief() {
     c ? `Biggest everyday cost: <b>${esc(c.name)}</b> ${inr(c.v)}${top ? ` (${esc(top.name)} ${inr(top.v)})` : ''}.` : '',
     `EMIs about <b>${inr(emi)}</b> a month · regular payments about <b>${inr(reg)}</b> a month.`].filter(Boolean).map(s => `<li>${s}</li>`).join('');
 }
-function topcats() {
-  const L = outOf(pick('cw')), cl = tally(L, 'cat', !!S.m).slice(0, 5), tot = sum(L) || 1;
-  $('#topcats').innerHTML = rows(cl, 'cat', S.c, cl[0]?.[1].v || 1, tot).replaceAll('<button class="row', '<button data-go="spending" class="row');
+// ---- Broad groups on Home: tap one for its categories and a month-by-month chart ----
+const BROAD = [['Family & people', ['Family & people']], ['Loans & EMIs', ['EMI & loans']], ['Food & groceries', ['Groceries', 'Food & dining']],
+  ['Home & bills', ['Rent & housing', 'Bills & utilities', 'Home services', 'Insurance', 'Fees & charges']], ['Getting around', ['Transport', 'Car', 'Travel']],
+  ['Subscriptions & tools', ['Subscriptions & recharges', 'Claude', 'Education']], ['Shopping & fun', ['Shopping', 'Entertainment']],
+  ['Health & giving', ['Health', 'Donations']], ['Card bills (not itemised)', ['Card spends (bill only)']], ['Other', []]];
+const broadOf = c => PPLC.has(c) ? 'Family & people' : (BROAD.find(([, l]) => l.includes(c)) || BROAD.at(-1))[0];
+let openB = '';
+// Column with a rounded top, sitting flat on the baseline.
+const colPath = (x, y, w, h) => { const r = Math.min(4, w / 2, h); return h <= 0 ? '' : `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`; };
+function miniBars(bm) {
+  const W = 320, H = 100, pb = 16, pt = 16, bw = W / Math.max(1, months.length), mx = Math.max(1, ...months.map(m => bm[m] || 0));
+  return `<svg class="mini" viewBox="0 0 ${W} ${H}" role="img" aria-label="By month; tap a month to open it">` + months.map((m, i) => {
+    const v = bm[m] || 0, h = v / mx * (H - pb - pt), w = Math.min(18, bw * .6), x = i * bw + (bw - w) / 2, y = H - pb - h;
+    return `<g class="mb ${S.m === m ? 'on' : ''}" data-m="${m}"><title>${mName(m)}: ${inr(v)}</title><rect x="${i * bw}" y="0" width="${bw}" height="${H}" fill="transparent"/><path d="${colPath(x, y, w, h)}"/>`
+      + `<text x="${x + w / 2}" y="${H - 3}">${MON[+m - 1][0]}</text>${v === mx || S.m === m ? `<text class="v" x="${x + w / 2}" y="${y - 4}">${short(v)}</text>` : ''}</g>`; }).join('') + '</svg>';
+}
+function broad() {
+  const L = outOf(pick('gcw')), tot = sum(L) || 1, G = {};
+  for (const t of L) (G[broadOf(t.cat)] ||= []).push(t);
+  const list = Object.entries(G).map(([b, l]) => [b, l, sum(l)]).sort((a, b) => b[2] - a[2]), max = list[0]?.[2] || 1;
+  $('#broadH').textContent = `Where the money goes${S.m ? ' in ' + mName(S.m) : ''}`;
+  $('#broad').innerHTML = list.map(([b, l, v]) => {
+    const open = openB === b; let det = '';
+    if (open) { const cl = tally(l, 'cat', false), bm = {};
+      for (const t of outOf(pick('mgcw'))) if (broadOf(t.cat) === b) bm[t.d.slice(5, 7)] = (bm[t.d.slice(5, 7)] || 0) - t.amt;
+      det = `<div class="bdet"><p class="tag">${esc(b)} by month (tap a month)</p>${miniBars(bm)}` + cl.map(([c, o]) =>
+        `<button class="row" data-go="spending" data-cat="${esc(c)}"><span>${esc(c)} <span class="tag">${o.n}×</span></span><span class="num">${inr(o.v)}</span><span class="bar"><i style="width:${(o.v / cl[0][1].v * 100).toFixed(1)}%"></i></span></button>`).join('') + '</div>'; }
+    return `<button class="row brow ${open ? 'on' : ''}" data-broad="${esc(b)}" aria-expanded="${open}"><span><b>${esc(b)}</b> <span class="tag">${Math.round(v / tot * 100)}%</span></span><span class="num"><b>${inr(v)}</b> <span class="chev">›</span></span><span class="bar"><i style="width:${(v / max * 100).toFixed(1)}%"></i></span></button>${det}`;
+  }).join('') || '<p class="tag">Nothing here.</p>';
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-broad]'); if (!b) return; openB = openB === b.dataset.broad ? '' : b.dataset.broad; broad(); });
+// ---- This month: everyday spending added up day by day, against a usual month spread evenly ----
+function paceChart() {
+  const cm = curM(), P = $('#paceP');
+  if (!cm || (S.m && S.m !== cm) || S.g || S.c || S.w) { P.hidden = true; return; } P.hidden = false;
+  const L = outOf(pick('mgcw')).filter(t => grp(t) === 'day' && !t.bill), dim = new Date(+YEAR, +cm, 0).getDate(), today = Math.min(dim, new Date().getDate());
+  const cum = Array(dim + 1).fill(0); for (const t of L) if (t.d.slice(5, 7) === cm) cum[+t.d.slice(8, 10)] -= t.amt; for (let i = 1; i <= dim; i++) cum[i] += cum[i - 1];
+  const usual = median(fullM.map(m => sum(L.filter(t => t.d.slice(5, 7) === m)))), byNow = usual * today / dim, now = cum[today];
+  const W = 320, H = 150, pl = 4, pr = 4, pt = 20, pb = 18, mx = Math.max(usual, now, 1) * 1.08;
+  const X = d => pl + (d - 1) / (dim - 1) * (W - pl - pr), Y = v => pt + (1 - v / mx) * (H - pt - pb);
+  const line = Array.from({ length: today }, (_, i) => `${i ? 'L' : 'M'}${X(i + 1).toFixed(1)},${Y(cum[i + 1]).toFixed(1)}`).join('');
+  const hits = Array.from({ length: today }, (_, i) => `<rect x="${(X(i + 1) - (W / dim) / 2).toFixed(1)}" y="0" width="${(W / dim).toFixed(1)}" height="${H}" fill="transparent"><title>${i + 1} ${MON[+cm - 1]}: ${inr(cum[i + 1])} so far (usual by then ${inr(usual * (i + 1) / dim)})</title></rect>`).join('');
+  $('#paceH').textContent = `${mName(cm)} so far: ${inr(now)} on everyday spending`;
+  $('#paceC').setAttribute('viewBox', `0 0 ${W} ${H}`);
+  $('#paceC').setAttribute('aria-label', `Everyday spending added up by day in ${mName(cm)}: ${inr(now)} by day ${today}, against ${inr(byNow)} for a usual month by then`);
+  $('#paceC').innerHTML = `<line class="base" x1="${pl}" x2="${W - pr}" y1="${Y(0)}" y2="${Y(0)}"/>
+    <path class="usual" d="M${X(1)},${Y(usual / dim)}L${X(dim)},${Y(usual)}"/><text class="lab" x="${W - pr}" y="${Y(usual) - 6}" text-anchor="end">usual month ${short(usual)}</text>
+    <path class="now" d="${line}"/><circle class="dot" cx="${X(today)}" cy="${Y(now)}" r="4.5"/>
+    <text class="lab b" x="${Math.min(X(today), W - 60)}" y="${Y(now) - 9}" text-anchor="middle">${short(now)}</text>
+    <text class="ax" x="${X(1)}" y="${H - 3}">1</text><text class="ax" x="${X(15)}" y="${H - 3}" text-anchor="middle">15</text><text class="ax" x="${X(dim)}" y="${H - 3}" text-anchor="end">${dim}</text>${hits}`;
+  const d = now - byNow;
+  $('#paceK').innerHTML = `<span><b style="background:var(--acc)"></b>This month</span><span><b style="background:var(--mut);height:2px"></b>Usual month, spread evenly</span><span>${Math.abs(d) < 500 ? 'On a usual pace' : d > 0 ? `${inr(d)} ahead of a usual month by today` : `${inr(-d)} below a usual month by today`}</span>`;
 }
 function monthsTab() {
   const L = outOf(pick('m')), bm = byMonth(L), inc = {}; for (const t of pick('m')) if (t.amt > 0 && t.kind !== 'xfer') inc[t.d.slice(5, 7)] = (inc[t.d.slice(5, 7)] || 0) + t.amt;
@@ -599,10 +716,10 @@ function regular() {
 }
 function tabs() {
   // Months, Cards, EMIs and Regular live under More, with a way back.
-  const sub = ['months', 'cards', 'emis', 'regular'].includes(S.tab), on = sub ? 'more' : S.tab;
+  const sub = ['months', 'cards', 'emis', 'regular', 'data'].includes(S.tab), on = sub ? 'more' : S.tab;
   for (const b of document.querySelectorAll('#tabs [data-tab]')) b.setAttribute('aria-selected', b.dataset.tab === on);
   for (const t of document.querySelectorAll('.tab')) t.hidden = t.id !== 't-' + S.tab;
-  for (const id of ['months', 'cards', 'emis', 'regular']) { const t = $('#t-' + id); if (!t.querySelector('.backbtn')) t.insertAdjacentHTML('afterbegin', '<button class="backbtn" data-tab="more">‹ More</button>'); }
+  for (const id of ['months', 'cards', 'emis', 'regular', 'data']) { const t = $('#t-' + id); if (!t.querySelector('.backbtn')) t.insertAdjacentHTML('afterbegin', '<button class="backbtn" data-tab="more">‹ More</button>'); }
 }
 function accts() {
   const list = [...new Set(all.map(t => t.acct))];
@@ -650,7 +767,12 @@ const ro = new ResizeObserver(draw); ro.observe($('#fig'));
 
 // ---- Change category: one payment, or every payment to the same place ----
 let edit = null;
-function rebuild() { PPLC = new Set(fixedList().filter(f => f.ppl).map(fixCat)); all = build(rawMails); render(); }
+function rebuild() { PPLC = new Set(fixedList().filter(f => f.ppl).map(fixCat)); all = build(rawMails); setMonths(); render(); }
+function setMonths() {
+  months = [...new Set(all.map(t => t.d.slice(5, 7)))].sort();
+  const now = new Date(), cur = now.getFullYear() === +YEAR ? String(now.getMonth() + 1).padStart(2, '0') : '';
+  fullM = months.filter(m => m !== cur);
+}
 function openEdit(who, t) {
   const k = keyOf(who), same = all.filter(x => x.oid && keyOf(x.who) === k), cur = (t || same[0])?.cat || '';
   edit = { who, k, t };
@@ -851,11 +973,145 @@ async function decrypt(doc, key) {
   return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-CBC', iv }, aes, ct)));
 }
 const getKey = () => { try { return localStorage.getItem('cfoKey') || ''; } catch { return ''; } };
+
+// ---- Statements: read on this phone, matched against the alerts so nothing counts twice ----
+const loadJS = src => new Promise((ok, no) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('Could not load the file reader. Check the connection.')); document.head.append(s); });
+const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js', XLSXJS = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+const MO = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12 };
+function pDate(s) {
+  s = String(s || '').trim(); let m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})\b/), d, mo, y;
+  if (m) [, d, mo, y] = m; else if ((m = s.match(/^(\d{1,2})[\s\-]*([A-Za-z]{3,4})[a-z]*[\s\-,']*(\d{2,4})\b/)) && MO[m[2].toLowerCase()]) { d = m[1]; mo = MO[m[2].toLowerCase()]; y = m[3]; }
+  else return '';
+  y = +y < 100 ? 2000 + +y : +y; if (+mo < 1 || +mo > 12 || +d < 1 || +d > 31) return '';
+  return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+const pNum = s => { const t = String(s ?? '').replace(/[₹,\s]|Rs\.?|INR/gi, '').replace(/(Cr|Dr)$/i, ''); return /^-?\d+(\.\d+)?$/.test(t) ? +t : NaN; };
+// Excel / CSV: find the header row, then the date, narration, debit, credit (or amount + Dr/Cr) columns.
+function fromTable(R) {
+  const h = R.findIndex(r => r.some(c => /date/i.test(c)) && r.some(c => /narration|description|particulars|details|remarks|transaction/i.test(c)));
+  if (h < 0) return [];
+  const H = R[h].map(c => String(c || '').toLowerCase()), col = re => H.findIndex(c => re.test(c));
+  const cd = (() => { const i = H.findIndex(c => /date/.test(c) && !/value/.test(c)); return i < 0 ? col(/date/) : i; })();
+  const cn = col(/narration|description|particulars|details|remarks|transaction/), cw = col(/debit|withdraw/), cc = col(/credit|deposit/), ca = col(/amount/), ct = col(/dr\s*\/\s*cr|cr\s*\/\s*dr|type/);
+  const out = [];
+  for (const r of R.slice(h + 1)) { const d = pDate(r[cd]); if (!d) continue;
+    let amt = NaN; const w = pNum(r[cw]), c = pNum(r[cc]);
+    if (cw >= 0 && w > 0) amt = -w; else if (cc >= 0 && c > 0) amt = c;
+    else if (ca >= 0) { const a = pNum(r[ca]); if (a) amt = /cr/i.test(String(r[ct] ?? '') + String(r[ca])) ? Math.abs(a) : -Math.abs(a); }
+    if (!isNaN(amt) && amt) out.push({ d, amt, desc: String(r[cn] || '').replace(/\s+/g, ' ').trim() }); }
+  return out;
+}
+const csvRows = t => t.split(/\r?\n/).map(l => { const o = []; let c = '', q = false; for (const ch of l) { if (ch === '"') q = !q; else if (ch === ',' && !q) { o.push(c.trim()); c = ''; } else c += ch; } o.push(c.trim()); return o; });
+// PDF: rebuild text lines, then read lines that start with a date. Bank statements end each line with the balance,
+// so the change in balance tells a withdrawal from a deposit; card statements mark credits with "Cr".
+async function pdfLines(buf, password) {
+  await loadJS(PDFJS); pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS.replace('pdf.min.js', 'pdf.worker.min.js');
+  const doc = await pdfjsLib.getDocument({ data: buf.slice(0), password }).promise, lines = [];
+  for (let p = 1; p <= doc.numPages; p++) { const items = (await (await doc.getPage(p)).getTextContent()).items.filter(i => i.str.trim()), rows = [];
+    for (const it of items) { const y = it.transform[5], row = rows.find(r => Math.abs(r.y - y) < 3); (row || (rows.push({ y, its: [] }), rows.at(-1))).its.push(it); }
+    rows.sort((a, b) => b.y - a.y); for (const r of rows) lines.push(r.its.sort((a, b) => a.transform[4] - b.transform[4]).map(i => i.str.trim()).join(' ')); }
+  return lines;
+}
+const AMT = /(?:₹\s?)?-?\d{1,3}(?:,\d{2,3})*(?:,\d{3})?\.\d{2}(?:\s?(?:Cr|Dr|CR|DR)\b)?|(?:₹\s?)?-?\d+\.\d{2}(?:\s?(?:Cr|Dr|CR|DR)\b)?/g;
+function fromLines(lines, card) {
+  const out = []; let bal = null, last = null;
+  for (const raw of lines) { const l = raw.replace(/\s+/g, ' ').trim();
+    if (/opening balance/i.test(l)) { const a = l.match(AMT); if (a) bal = pNum(a.at(-1)); continue; }
+    const d = pDate(l);
+    if (!d) { if (last && !l.match(AMT) && l.length < 60 && !/page|statement|balance|total|date/i.test(l)) { last.desc += ' ' + l; last = null; } continue; }
+    // Drop the leading date and any value dates before looking for amounts (so 07.12.26 is never read as money).
+    const lead = l.match(/^(\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}|\d{1,2}[\s\-]*[A-Za-z]{3,4}[a-z]*[\s\-,']*\d{2,4})/)[0];
+    const rest = l.slice(lead.length).replace(/\b\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}\b/g, ' '), a = rest.match(AMT) || [];
+    if (!a.length) continue;
+    const desc = rest.replace(AMT, ' ').replace(/\b\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}\b/g, ' ').replace(/\s+/g, ' ').trim();
+    if (/opening|closing|balance b\/f|total/i.test(desc)) continue;
+    let amt;
+    if (!card && a.length >= 2) { const b = pNum(a.at(-1)), v = Math.abs(pNum(a.at(-2)));
+      amt = bal !== null && Math.abs(Math.abs(b - bal) - v) < 1 ? Math.sign(b - bal) * v : /\b(cr|credit|salary|refund|reversal|interest|neft cr|imps cr)\b/i.test(desc) ? v : -v; bal = b; }
+    else { const s = a[0]; amt = /cr\b/i.test(s) ? Math.abs(pNum(s)) : -Math.abs(pNum(s)); }
+    if (amt) out.push(last = { d, amt, desc });
+  }
+  return out;
+}
+let stPending = null, stBuf = null, stName = '';
+async function readStatement(password) {
+  const isPdf = /\.pdf$/i.test(stName), isX = /\.xlsx?$/i.test(stName);
+  let rows = [], text = '';
+  if (isPdf) { const lines = await pdfLines(stBuf, password); text = lines.join('\n');
+    const card = /credit card|card number|minimum amount due|total amount due/i.test(text) && !/closing balance|opening balance/i.test(text);
+    rows = fromLines(lines, card); return { rows, text, card }; }
+  if (isX) { await loadJS(XLSXJS); const wb = XLSX.read(stBuf, { type: 'array' }), R = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' });
+    text = R.map(r => r.join(' ')).join('\n'); rows = fromTable(R); }
+  else { text = new TextDecoder().decode(stBuf); rows = fromTable(csvRows(text)); }
+  return { rows, text, card: /credit card|card no/i.test(text) && !/closing balance/i.test(text) };
+}
+const knownAccts = () => [...new Set([...all.map(t => t.acct), ...bills.map(b => b.acct), ...STMT.files.map(f => f.acct)])].filter(Boolean);
+function previewStatement(res) {
+  const { rows, text, card } = res; stPending = null;
+  if (!rows.length) { $('#stBody').innerHTML = '<p class="note">No entries could be read from this file. Try the Excel or Delimited (CSV) download instead.</p>'; $('#stSave').hidden = true; return; }
+  // Which account: masked numbers in the file (XX2416, ****9926) against the accounts already known.
+  const masks = [...text.matchAll(/(?:[xX*•]{2,}[\s-]?|\b\d{6,12})(\d{4})\b/g)].map(m => m[1]), acs = knownAccts();
+  const guess = acs.find(a => masks.includes(a.slice(-4))) || acs.find(a => card ? /card/i.test(a) : !/card/i.test(a)) || acs[0] || '';
+  const ds = rows.map(r => r.d).sort(), from = ds[0], to = ds.at(-1);
+  $('#stBody').innerHTML = `<label class="field" for="stAcct">Account</label><select id="stAcct">${acs.map(a => `<option ${a === guess ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select>
+    <label class="radio" style="margin-top:8px"><input type="checkbox" id="stCard" ${card ? 'checked' : ''}> <span>This is a credit card statement</span></label><div id="stSum"></div>`;
+  const sumUp = () => {
+    const acct = $('#stAcct').value, isCard = $('#stCard').checked;
+    const prev = new Set(STMT.rows.filter(r => (STMT.files.find(f => f.id === r.f) || {}).acct === acct).map(r => r.d + '|' + r.amt + '|' + r.desc));
+    const fresh = rows.filter(r => !prev.has(r.d + '|' + r.amt + '|' + r.desc)), again = rows.length - fresh.length;
+    const pool = all.filter(t => t.acct === acct && !t.src && !t.bill).map(t => ({ ...t })); let inAlerts = 0;
+    for (const r of fresh) { const h = pool.find(t => !t.used && Math.abs(t.amt - r.amt) < 1 && Math.abs(dayN(t.d) - dayN(r.d)) <= 1); if (h) { h.used = 1; inAlerts++; } }
+    const nw = fresh.length - inAlerts, out = fresh.reduce((s, r) => s + (r.amt < 0 ? -r.amt : 0), 0), inn = fresh.reduce((s, r) => s + (r.amt > 0 ? r.amt : 0), 0);
+    const repl = isCard ? bills.filter(b => b.acct === acct && b.d >= from && b.d <= addDays(to, 7)) : [];
+    $('#stSum').innerHTML = `<div class="facts" style="margin-top:12px"><div><b>${rows.length}</b><span>lines read, ${dt(from)} to ${dt(to)}</span></div>
+      <div><b>${inAlerts}</b><span>already in your alerts: kept once</span></div><div><b>${nw}</b><span>new, will be added</span></div>
+      ${again ? `<div><b>${again}</b><span>added before: skipped</span></div>` : ''}${repl.length ? `<div><b>${repl.length}</b><span>card bill total(s) replaced by the item list</span></div>` : ''}</div>
+      <p class="tag" style="margin-top:8px">Read: ${inr(out)} out · ${inr(inn)} in. Check a few lines below match the statement.</p>
+      <div class="scroll"><table class="stack"><tbody>${rows.slice(0, 6).map(r => `<tr><td data-l="Date">${dt(r.d)}</td><td data-l="Details">${esc(r.desc.slice(0, 48))}</td><td data-l="Amount" class="num ${r.amt > 0 ? 'in' : ''}">${inr(r.amt, 2)}</td></tr>`).join('')}</tbody></table></div>`;
+    stPending = fresh.length ? { acct, kind: isCard ? 'card' : 'bank', from, to, rows: fresh } : null;
+    $('#stSave').hidden = !stPending; $('#stSave').textContent = nw ? `Add ${nw} new` : 'Add (only confirms alerts)';
+  };
+  $('#stAcct').onchange = sumUp; $('#stCard').onchange = sumUp; sumUp();
+}
+async function openStatement(password) {
+  $('#stWhat').textContent = stName; $('#stBody').innerHTML = '<p class="tag">Reading…</p>'; $('#stSave').hidden = true;
+  try { $('#stPw').hidden = true; previewStatement(await readStatement(password)); }
+  catch (e) { if (e && e.name === 'PasswordException') { $('#stPw').hidden = false; $('#stBody').innerHTML = password ? '<p class="note">That password did not open it.</p>' : ''; $('#stPwIn').focus(); }
+    else $('#stBody').innerHTML = `<p class="note">${esc(e.message || 'Could not read this file.')}</p>`; }
+}
+$('#stFile').addEventListener('change', async e => { const f = e.target.files[0]; if (!f) return; stName = f.name; stBuf = await f.arrayBuffer(); e.target.value = ''; $('#stPwIn').value = ''; $('#stDlg').showModal(); openStatement(); });
+$('#stPwGo').addEventListener('click', () => openStatement($('#stPwIn').value));
+$('#stCancel').addEventListener('click', () => { stBuf = null; $('#stPwIn').value = ''; $('#stDlg').close(); });
+$('#stSave').addEventListener('click', () => {
+  if (!stPending) return; const id = Date.now().toString(36), p = stPending;
+  STMT.files.push({ id, name: stName, acct: p.acct, kind: p.kind, from: p.from, to: p.to, added: new Date().toISOString().slice(0, 10), n: p.rows.length });
+  for (const r of p.rows) STMT.rows.push({ f: id, d: r.d, amt: r.amt, desc: r.desc });
+  try { localStorage.setItem('cfoStmt', JSON.stringify(STMT)); $('#stMsg').textContent = `Added ${stName}.`; } catch { $('#stMsg').textContent = 'This phone is out of space for statements.'; }
+  stBuf = null; $('#stPwIn').value = ''; $('#stDlg').close(); rebuild();
+});
+document.addEventListener('click', e => { const b = e.target.closest('[data-strm]'); if (!b) return;
+  const f = STMT.files.find(x => x.id === b.dataset.strm); if (!f || !confirm(`Remove ${f.name}? Its lines leave the app; the file on your phone is not touched.`)) return;
+  STMT = { files: STMT.files.filter(x => x !== f), rows: STMT.rows.filter(r => r.f !== f.id) }; localStorage.setItem('cfoStmt', JSON.stringify(STMT)); rebuild(); });
+function dataTab() {
+  $('#stList').innerHTML = STMT.files.length ? `<h3 style="margin:16px 0 4px">Added on this phone</h3><div class="flow">` + STMT.files.map(f => `<div class="fl"><span>${esc(f.name)}<span class="tag">${esc(f.acct)} · ${dt(f.from)} to ${dt(f.to)} · ${f.n} lines</span></span><button class="chip" data-strm="${f.id}">Remove</button></div>`).join('') + '</div>' : '';
+  // Same account, day, amount and place more than once: usually real (two teas), listed so they can be checked.
+  const g = {}; for (const t of all) if (!t.bill) { const k = t.acct + '|' + t.d + '|' + t.amt + '|' + keyOf(t.who); (g[k] ||= []).push(t); }
+  const rep = Object.values(g).filter(l => l.length > 1).sort((a, b) => Math.abs(b[0].amt) - Math.abs(a[0].amt));
+  const cb = all.filter(t => t.cat === 'Credit card bill' && t.amt < 0), self = all.filter(t => t.cat === 'Self transfer');
+  const ok = (good, s) => `<li class="${good ? 'okk' : 'chk'}">${s}</li>`;
+  $('#chk').innerHTML = `<ul class="chkl">
+    ${ok(true, `<b>${CHK.alerts}</b> alert emails read. <b>${CHK.refDup}</b> arrived twice and were counted once (same bank reference, or same auto-debit details).`)}
+    ${ok(true, `Card bill payments from the bank (<b>${cb.length}</b>, ${inr(sum(cb))}) are left out of spending, because the card purchases are counted instead.`)}
+    ${ok(true, `Cards without purchase alerts count their monthly bill total once${CHK.billsReplaced.length ? `; <b>${CHK.billsReplaced.length}</b> bill total(s) replaced by statement detail` : ''}.`)}
+    ${ok(true, `Salary: ${CHK.salM.size ? `<b>${CHK.salM.size}</b> month(s) from statements, the rest from payslips, never both.` : 'from payslips (no statement added yet).'}`)}
+    ${STMT.files.length ? ok(true, `Statements: <b>${CHK.matched}</b> lines were already alerts and were kept once; <b>${CHK.added}</b> new lines added.`) : ''}
+    ${self.length ? ok(true, `Moves between your own accounts (${self.length}) are not counted as spending or income.`) : ''}
+    ${ok(!rep.length, rep.length ? `<b>${rep.length}</b> possible repeats: same account, day, amount and place. Usually real (two purchases), but worth a look:` : 'No repeats found.')}</ul>`
+    + (rep.length ? `<div class="flow">${rep.slice(0, 15).map(l => `<button class="fl" data-go="entries" data-who="${esc(l[0].who)}"><span>${esc(l[0].who)}<span class="tag">${dt(l[0].d)} · ${esc(l[0].acct)} · ${l.length} times</span></span><b class="num">${inr(l[0].amt)}</b></button>`).join('')}</div>` : '');
+}
 function show(d) {
   at = d.at; rawMails = d.mails || []; DEF = d.plan || {}; PPLC = new Set(fixedList().filter(f => f.ppl).map(fixCat)); all = build(rawMails);
-  months = [...new Set(all.map(t => t.d.slice(5, 7)))].sort();
-  const now = new Date(), cur = now.getFullYear() === +YEAR ? String(now.getMonth() + 1).padStart(2, '0') : '';
-  fullM = months.filter(m => m !== cur);
+  setMonths();
   $('#lock').hidden = true; document.body.classList.remove('locked');
   render();
 }
