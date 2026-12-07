@@ -1129,6 +1129,9 @@ if ('serviceWorker' in navigator) {
     const ask = w => { if (w && navigator.serviceWorker.controller) { $('#upd').hidden = false; $('#updBtn').onclick = () => w.postMessage('skip'); } };
     if (reg.waiting) ask(reg.waiting);
     reg.addEventListener('updatefound', () => { const w = reg.installing; w?.addEventListener('statechange', () => { if (w.state === 'installed') ask(w); }); });
+    // Look for a new version each time the app is opened or brought back, not only on a fresh start.
+    reg.update().catch(() => {});
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
   }).catch(() => {});
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded) { reloaded = true; location.reload(); } });

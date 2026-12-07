@@ -1,10 +1,11 @@
 ﻿// Personal CFO service worker. Bump VERSION whenever the app files change, so phones pick up the new copy.
-const VERSION = '2026-12-07.41';
+const VERSION = '2026-12-07.43';
 const CACHE = 'personal-cfo-' + VERSION;
 const PRECACHE = ['./', './index.html', './alerts.js', './cat.js', './manifest.json',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-512-maskable.png'];
 
-self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(PRECACHE))); });
+// A new version takes over at once (no banner to tap); the page reloads itself when it does.
+self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(PRECACHE.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('personal-cfo-') && k !== CACHE).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
