@@ -145,7 +145,34 @@ body{padding-bottom:calc(78px + env(safe-area-inset-bottom))}body.locked .tabs{d
 .fbar{display:flex;height:16px;border-radius:99px;overflow:hidden;margin:12px 0 6px;background:var(--line)}.fbar i{display:block;height:100%}
 .pmini{display:block;width:100%;text-align:left;margin-top:16px;padding:14px 16px;border-radius:var(--r);box-shadow:var(--sh);background:linear-gradient(150deg,var(--panel),var(--acc2));border:1px solid var(--line)}
 .pmini b{font-size:17px}.pmini span{display:block;color:var(--mut);font-size:14px}.pmini[hidden]{display:none}
-@media(min-width:760px){.tabs.bottom{left:50%;right:auto;transform:translateX(-50%);bottom:12px;width:min(660px,calc(100vw - 24px));border:1px solid var(--line);border-radius:22px;padding:6px}}</style>
+@media(min-width:760px){.tabs.bottom{left:50%;right:auto;transform:translateX(-50%);bottom:12px;width:min(660px,calc(100vw - 24px));border:1px solid var(--line);border-radius:22px;padding:6px}}
+/* Tidy v3: less text, detail folded away */
+.tabs.bottom{grid-template-columns:repeat(5,minmax(0,1fr))}
+.hero{padding:14px 16px 16px;border-radius:20px}
+.hero .brand{font-size:14px}.hero .brand img{width:28px;height:28px}
+.hero h1{font-size:clamp(21px,5.6vw,30px);line-height:1.15;margin:8px 0 4px}
+.hero .sub{font-size:13px}.hero .phone{min-height:34px;font-size:13px;padding:0 14px}
+.leadrow{align-items:center}
+.hint2,.trail .hint{display:none}
+.trail[hidden],.brief[hidden]{display:none}
+.kpi{padding:12px 12px 10px}.kpi b{font-size:20px}.kpi span{font-size:13px}.kpi i{font-size:12px}
+details.fold{margin-top:8px}details.fold>summary{cursor:pointer;list-style:none;color:var(--acc);font-weight:600;font-size:14px;padding:10px 4px;min-height:44px;display:flex;align-items:center}
+details.fold>summary::-webkit-details-marker{display:none}details.fold>summary::after{content:"›";margin-left:6px;transition:transform .15s}details.fold[open]>summary::after{transform:rotate(90deg)}
+.morelist{display:grid;gap:10px}
+.morelist button{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:14px 16px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);min-height:64px}
+.morelist svg{width:26px;height:26px;flex:none;fill:none;stroke:var(--acc);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.morelist b{display:block;font-size:16px}.morelist span{color:var(--mut);font-size:13px}
+.backbtn{border:0;background:none;color:var(--acc);font-weight:600;padding:8px 0;min-height:40px}
+footer .note{font-size:12px}
+/* Entries as compact 2-line rows on phones: place + amount, then date · how · category */
+@media(max-width:600px){
+#tb tr{grid-template-columns:auto auto minmax(0,1fr) auto;grid-template-areas:"w w w a" "d h c c";gap:4px 8px;align-items:center}
+#tb td{display:block;padding:0}#tb td::before{content:none}
+#tb td[data-l=Where]{grid-area:w;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#tb td[data-l=Amount]{grid-area:a;font-weight:700}
+#tb td[data-l=Date]{grid-area:d;color:var(--mut);font-size:12px}
+#tb td[data-l="Paid by"]{grid-area:h;white-space:nowrap}#tb td[data-l="Paid by"] .tag{display:none}
+#tb td[data-l=Category]{grid-area:c;justify-self:end}#tb .catbtn{min-height:30px;padding:2px 10px;font-size:12px}}</style>
 </head>
 <body>
 <section class="band">
@@ -210,7 +237,7 @@ body{padding-bottom:calc(78px + env(safe-area-inset-bottom))}body.locked .tabs{d
 
   <div class="tab" id="t-overview">
     <button class="pmini" id="pmini" data-tab="plan"></button>
-    <ul class="brief" id="brief"></ul>
+    <ul class="brief" id="brief" hidden></ul>
     <div>
       <div class="panel"><h2 id="chartH">By month</h2><div class="fig" id="fig"><svg id="chart" role="img" aria-label="Money out by month; tap a month to open it"></svg></div><div class="key" id="key"></div></div>
     </div>
@@ -219,15 +246,14 @@ body{padding-bottom:calc(78px + env(safe-area-inset-bottom))}body.locked .tabs{d
 
   <div class="tab" id="t-plan" hidden>
     <div class="panel phero" id="pnow"></div>
-    <div class="panel"><div class="dhead"><h2 id="pfixH">Fixed every month</h2><button class="chip" id="fixAdd">+ Add</button></div>
-      <p class="tag hint2">Paid every month whatever happens. Kept out of the budgets below, so nothing counts twice. Tap one to change it.</p><div id="pfix"></div></div>
-    <div class="panel"><div class="dhead"><h2 id="pbudH">Monthly budgets</h2><span class="tag">Tap a row to change it</span></div><div id="pbud"></div></div>
-    <div class="panel"><h2>Monthly plan: pay → spending → savings</h2>
-      <label class="field" for="pinc">Your monthly take-home pay (₹)</label>
-      <div class="tools"><input id="pinc" type="number" inputmode="numeric" min="0" step="1000" placeholder="e.g. 150000"></div>
-      <p class="tag" id="pincNote" style="margin:-4px 0 6px"></p>
-      <div id="pflow"></div></div>
-    <p class="note">Pay and fixed payments come from what you told Claude and reach every phone, encrypted. Budgets, and any change you make here, are saved on this phone and kept through every update. Suggested amounts are your average of the last 6 full months, rounded up to ₹500.</p>
+    <div class="panel"><h2 id="pbudH">Monthly budgets</h2><div id="pbud"></div></div>
+    <div class="panel"><details class="fold" id="pfixD" style="margin:0"><summary id="pfixH">Fixed every month</summary><div id="pfix"></div><button class="chip" id="fixAdd" style="margin-top:10px">+ Add a fixed payment</button></details></div>
+    <div class="panel"><h2>Pay → spending → savings</h2>
+      <div id="pflow"></div>
+      <details class="fold"><summary>Change take-home pay</summary>
+      <div class="tools"><input id="pinc" type="number" inputmode="numeric" min="0" step="1000" placeholder="e.g. 150000" aria-label="Monthly take-home pay (₹)"></div>
+      <p class="tag" id="pincNote" style="margin:-4px 0 6px"></p></details></div>
+    <p class="note">Tap any row to change it. Budget changes stay on this phone.</p>
   </div>
 
   <div class="tab" id="t-spending" hidden>
@@ -259,12 +285,22 @@ body{padding-bottom:calc(78px + env(safe-area-inset-bottom))}body.locked .tabs{d
       <div class="scroll"><table class="stack" id="regtab"></table></div></div>
   </div>
 
+  <div class="tab" id="t-more" hidden>
+    <div class="morelist">
+      <button data-tab="months"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M10 20V5M15 20v-8M20 20V8"/></svg><span><b>Month by month</b><span>Each month's spending against a usual month</span></span></button>
+      <button data-tab="cards"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></svg><span><b>Credit cards</b><span>Bills and spend per card</span></span></button>
+      <button data-tab="emis"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></svg><span><b>EMIs and people</b><span>Loan debits and money sent to people</span></span></button>
+      <button data-tab="regular"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5"/></svg><span><b>Regular payments</b><span>Places you pay most months</span></span></button>
+    </div>
+  </div>
+
   <div class="tab" id="t-entries" hidden>
   <div class="panel">
     <h2>All entries</h2>
     <div class="tools"><input id="q" type="search" placeholder="Search a name, amount or category" aria-label="Search entries"></div>
-    <div class="chips accs"></div>
-    <p class="field" style="margin-top:12px">Paid by</p><div class="chips" id="hows"></div>
+    <details class="fold" id="entF"><summary id="entFS">Filters</summary>
+    <p class="field">Account</p><div class="chips accs"></div>
+    <p class="field" style="margin-top:12px">Paid by</p><div class="chips" id="hows"></div></details>
     <p class="tag" id="cnt" style="margin:10px 0 4px"></p>
     <div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Where</th><th>Category</th><th>Paid by</th><th class="num">Amount</th></tr></thead><tbody id="tb"></tbody></table></div>
     <button class="more" id="more" hidden>Show more</button>
@@ -275,13 +311,10 @@ body{padding-bottom:calc(78px + env(safe-area-inset-bottom))}body.locked .tabs{d
   <button role="tab" data-tab="overview" aria-label="Overview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Home</button>
   <button role="tab" data-tab="plan" aria-label="Plan and budget"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12h.01"/></svg>Plan</button>
   <button role="tab" data-tab="spending" aria-label="Spending"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/></svg>Spend</button>
-  <button role="tab" data-tab="months" aria-label="Months"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M10 20V5M15 20v-8M20 20V8"/></svg>Months</button>
-  <button role="tab" data-tab="cards" aria-label="Credit cards"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></svg>Cards</button>
-  <button role="tab" data-tab="emis" aria-label="EMIs and people"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></svg>EMIs</button>
-  <button role="tab" data-tab="regular" aria-label="Regular payments"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5"/></svg>Regular</button>
   <button role="tab" data-tab="entries" aria-label="All entries"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>Entries</button>
+  <button role="tab" data-tab="more" aria-label="More"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>More</button>
 </nav>
-<footer><p class="note" id="foot">Read from alert emails only. Salary and other credits the bank does not email are not here. Updated at 9 am, 1 pm and 5 pm from Gmail. Stored encrypted; only phones with your key can read it.</p></footer>
+<footer><p class="note" id="foot">From your bank and card alert emails, updated 9 am, 1 pm and 5 pm. Stored encrypted.</p></footer>
 <script src="alerts.js"></script>
 <script src="cat.js"></script>
 <script>
@@ -378,15 +411,15 @@ const set = (k, v) => { S[k] = S[k] === v ? '' : v; if (k === 'g') { S.c = ''; S
 
 function render() {
   const base = outOf(pick('mgcw')), dayAll = base.filter(t => grp(t) === 'day');
-  $('#head').textContent = `${YEAR}: about ${inr(perMonth(dayAll))} a month on everyday spending`;
-  $('#lead').textContent = `${all.length} entries from your HDFC and SBI Card alert emails, ${months.length ? MON[+months[0] - 1] : ''}–${months.length ? MON[+months.at(-1) - 1] : ''} ${YEAR}. Updated ${at ? new Date(at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—'}. Tap anything to dig in.`;
+  $('#head').textContent = `About ${inr(perMonth(dayAll))} a month on everyday spending`;
+  $('#lead').textContent = `Updated ${at ? new Date(at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—'}`;
   const inM = L => S.m ? L.filter(t => t.d.slice(5, 7) === S.m) : L;
   const k = Object.entries(GROUPS).map(([g, [label, col]]) => { const L = base.filter(t => grp(t) === g), v = sum(inM(L)), avg = perMonth(L);
-    return `<button class="kpi ${S.g === g ? 'on' : ''}" style="--c:${col}" data-g="${g}" aria-pressed="${S.g === g}"><em class="sw" style="background:${col}"></em><b>${inr(v)}</b><span>${label}</span><i>${S.m ? `usual month ${inr(avg)}` : `about ${inr(avg)} a month`}</i></button>`; });
+    return `<button class="kpi ${S.g === g ? 'on' : ''}" style="--c:${col}" data-g="${g}" aria-pressed="${S.g === g}"><em class="sw" style="background:${col}"></em><b>${inr(v)}</b><span>${label}</span><i>${S.m ? `usual ${inr(avg)}` : `${inr(avg)} a month`}</i></button>`; });
   const inc = inM(pick('mgcw').filter(t => t.amt > 0 && t.kind !== 'xfer'));
   // Salary from his payslips (not emailed by the bank), carried in the encrypted plan.
   const sal = (DEF.pay || []).filter(p => String(p.m).startsWith(YEAR) && (!S.m || String(p.m).slice(5, 7) === S.m)).reduce((s, p) => s + (+p.net || 0), 0);
-  k.push(`<div class="kpi" style="cursor:default;--c:var(--good)"><b class="in">${inr(sum(inc) + sal)}</b><span>Money in (${sal ? 'salary + UPI credits' : 'UPI credits'})</span><i>${S.m ? mName(S.m) : 'whole year'}${sal && !S.m ? ` · salary ${inr(sal)}` : ''}</i></div>`);
+  k.push(`<div class="kpi" style="cursor:default;--c:var(--good)"><b class="in">${inr(sum(inc) + sal)}</b><span>Money in</span><i>${sal ? 'salary + credits' : 'credits'}${S.m ? ' · ' + mName(S.m) : ''}</i></div>`);
   $('#kpis').innerHTML = k.join('');
   tabs(); trail(); draw(); brief(); topcats(); detail(); cats(); merch(); monthsTab(); cards(); emis(); regular(); accts(); list(); plan();
 }
@@ -398,8 +431,9 @@ function trail() {
   if (S.g) parts.push(`<button class="crumb f" data-k="g" data-v="${S.g}">${GROUPS[S.g][0]}</button>`);
   if (S.c) parts.push(`<button class="crumb f" data-k="c" data-v="${esc(S.c)}">${esc(S.c)}</button>`);
   if (S.w) parts.push(`<button class="crumb f" data-k="w" data-v="${esc(S.w)}">${esc(S.w)}</button>`);
-  if (parts.length === 1) parts.push('<span class="hint">Whole year. Tap a month, figure, category or place to narrow down.</span>');
-  else parts.push('<span class="hint">Tap a filter to remove it</span>');
+  // Only show the filter bar while something is filtered.
+  document.querySelector('.trail').hidden = parts.length === 1;
+  if (parts.length > 1) parts[0] = `<button class="crumb" data-reset="1">✕ Clear</button>`;
   $('#trail').innerHTML = parts.join('');
 }
 
@@ -427,7 +461,7 @@ function draw() {
   const what = S.w || S.c || (S.g ? GROUPS[S.g][0] : 'Money out');
   $('#chartH').textContent = `${what} by month`;
   $('#key').innerHTML = narrow ? `<span><b style="background:var(--acc)"></b>${esc(what)}</span><span>Dashed line: usual month</span>`
-    : Object.values(GROUPS).map(([l, c]) => `<span><b style="background:${c}"></b>${l}</span>`).join('') + '<span>Card bills and own-account transfers left out, so nothing counts twice</span>';
+    : Object.values(GROUPS).map(([l, c]) => `<span><b style="background:${c}"></b>${l}</span>`).join('');
 }
 
 function detail() {
@@ -533,7 +567,7 @@ function brief() {
     `EMIs about <b>${inr(emi)}</b> a month · regular payments about <b>${inr(reg)}</b> a month.`].filter(Boolean).map(s => `<li>${s}</li>`).join('');
 }
 function topcats() {
-  const L = outOf(pick('cw')), cl = tally(L, 'cat', !!S.m).slice(0, 6), tot = sum(L) || 1;
+  const L = outOf(pick('cw')), cl = tally(L, 'cat', !!S.m).slice(0, 5), tot = sum(L) || 1;
   $('#topcats').innerHTML = rows(cl, 'cat', S.c, cl[0]?.[1].v || 1, tot).replaceAll('<button class="row', '<button data-go="spending" class="row');
 }
 function monthsTab() {
@@ -564,8 +598,11 @@ function regular() {
     (R.map(g => `<tr class="click ${S.w === g.name ? 'on' : ''}" data-who="${esc(g.name)}"><td data-l="Paid to">${esc(g.name)} <span class="pill">${esc(g.cat)}</span></td><td data-l="Months paid" class="num">${g.ms.size} of ${nM}</td><td data-l="Typical month" class="num">${inr(g.typical)}</td><td data-l="Last paid">${dt(g.last)}</td><td data-l="This year" class="num"><b>${inr(g.v)}</b></td></tr>`).join('') || '<tr><td colspan="5" class="tag">Nothing regular here.</td></tr>') + '</tbody>';
 }
 function tabs() {
-  for (const b of document.querySelectorAll('#tabs [data-tab]')) b.setAttribute('aria-selected', b.dataset.tab === S.tab);
+  // Months, Cards, EMIs and Regular live under More, with a way back.
+  const sub = ['months', 'cards', 'emis', 'regular'].includes(S.tab), on = sub ? 'more' : S.tab;
+  for (const b of document.querySelectorAll('#tabs [data-tab]')) b.setAttribute('aria-selected', b.dataset.tab === on);
   for (const t of document.querySelectorAll('.tab')) t.hidden = t.id !== 't-' + S.tab;
+  for (const id of ['months', 'cards', 'emis', 'regular']) { const t = $('#t-' + id); if (!t.querySelector('.backbtn')) t.insertAdjacentHTML('afterbegin', '<button class="backbtn" data-tab="more">‹ More</button>'); }
 }
 function accts() {
   const list = [...new Set(all.map(t => t.acct))];
@@ -582,6 +619,7 @@ function list() {
   const cnt = h => base.filter(t => h === '?' ? unsure(t) : !h || t.how === h).length;
   $('#hows').innerHTML = ['', ...HOW, '?'].filter(h => !h || cnt(h)).map(h => `<button class="chip ${howF === h ? 'on' : ''}" data-how="${h}">${h === '?' ? 'Needs a category' : h || 'All'} <span class="tag">${cnt(h)}</span></button>`).join('');
   const out = L.filter(t => t.amt < 0).reduce((s, t) => s - t.amt, 0), inn = L.filter(t => t.amt > 0).reduce((s, t) => s + t.amt, 0);
+  $('#entFS').textContent = 'Filters' + ((howF || S.a) ? ` · ${[S.a, howF === '?' ? 'Needs a category' : howF].filter(Boolean).join(', ')}` : '');
   $('#cnt').textContent = `${L.length} ${L.length === 1 ? 'entry' : 'entries'} · ${inr(out)} out${inn ? ' · ' + inr(inn) + ' in' : ''}`;
   $('#tb').innerHTML = L.slice(0, shown).map(t => `<tr><td data-l="Date" style="white-space:nowrap">${+t.d.slice(8)} ${MON[+t.d.slice(5, 7) - 1]}</td><td data-l="Where"><a data-who="${esc(t.who)}">${esc(t.who)}</a></td><td data-l="Category">${t.oid ? `<button class="catbtn${t.edited ? ' ed' : ''}" data-edit="${esc(t.oid)}" title="Change category">${esc(t.cat)} ✎</button>` : `<span class="tag">${esc(t.cat)}</span>`}</td><td data-l="Paid by"><span class="pill" style="margin:0 6px 0 0">${esc(t.how || 'Other')}</span><span class="tag">${esc(t.acct)}</span></td><td data-l="Amount" class="num ${t.amt > 0 ? 'in' : ''}">${t.amt > 0 ? '+' : ''}${inr(t.amt, 2)}</td></tr>`).join('')
     || '<tr><td colspan="5" class="tag">Nothing matches.</td></tr>';
@@ -590,10 +628,10 @@ function list() {
 
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-g],[data-cat],[data-who],[data-m],[data-a],[data-k],[data-reset],[data-card],[data-tab],[data-note]'); if (!el) return;
-  const top = () => { const y = document.querySelector('.trail').getBoundingClientRect().top + scrollY; if (scrollY > y) scrollTo({ top: y, behavior: 'smooth' }); };
+  const top = () => { const y = document.querySelector('.trail').nextElementSibling.getBoundingClientRect().top + scrollY - 8; if (scrollY > y) scrollTo({ top: y, behavior: 'smooth' }); };
   if (el.dataset.note) { const a = notesAct[+el.dataset.note] || {}; Object.assign(S, { m: a.m || '', g: a.g || '', c: a.c || '', w: '' }); if (a.tab) S.tab = a.tab; shown = 100; render(); return top(); }
   // Bottom-bar sections jump straight to their content (Home goes back to the top).
-  if (el.dataset.tab) { S.tab = el.dataset.tab; tabs(); draw(); return scrollTo({ top: S.tab === 'overview' ? 0 : document.querySelector('.trail').getBoundingClientRect().top + scrollY }); }
+  if (el.dataset.tab) { S.tab = el.dataset.tab; tabs(); draw(); return scrollTo({ top: S.tab === 'overview' ? 0 : document.querySelector('.trail').nextElementSibling.getBoundingClientRect().top + scrollY - 8 }); }
   if (el.dataset.go) S.tab = el.dataset.go;
   if (el.dataset.card) return set('a', el.dataset.card);
   if (el.dataset.reset) { Object.assign(S, { m: '', g: '', c: '', w: '', a: '' }); shown = 100; return render(); }
@@ -703,25 +741,26 @@ function plan() {
     ? `<span class="tag">${mon}${P.live ? `, day ${P.day} of ${P.dim}` : ''}</span>
       <div class="big">${left >= 0 ? inr(left) + ' left' : inr(-left) + ' over budget'}</div>
       <span class="sub">${inr(spent)} spent of ${inr(bud)} budgeted · <b>${paceTxt[st]}</b></span>
-      ${meter(spent, bud, P.f)}<span class="tag">The black mark is where you would be today if spending were spread evenly.</span>
+      ${meter(spent, bud, P.f)}
       <div class="stat"><div><b>${P.live && left > 0 ? inr(left / Math.max(1, daysLeft)) : '—'}</b><span>a day you can spend${P.live ? ` (${daysLeft} days left)` : ''}</span></div>
       <div><b class="${proj > bud ? 'up' : ''}">${proj ? inr(proj) : '—'}</b><span>by month end at this pace</span></div>
       <div><b>${inr(outside)}</b><span>spent outside budgets</span></div></div>`
-    : `<h2>Plan ${mon}</h2><p class="sub">Give each kind of spending a monthly limit. The app then shows what is left, a daily amount you can spend, and where you are running ahead.</p>
+    : `<h2>Plan ${mon}</h2><p class="sub">Set a monthly limit for each kind of spending. The app then shows what is left each day.</p>
       <div class="pstart"><button class="phone" data-pstart="1">Start with my usual amounts</button><button data-pstart="0.9">Start 10% leaner</button></div>`;
   // Budget rows, then categories without one
   const nb = P.L.filter(o => !o.bud && (o.usual >= 300 || o.now > 0)).sort((a, b) => b.usual - a.usual);
-  $('#pbudH').textContent = bud ? `Monthly budgets: ${inr(bud)}` : 'Your usual month';
+  $('#pbudH').textContent = bud ? `Budgets: ${inr(bud)} a month` : 'Budgets';
   $('#pbud').innerHTML = B.map(o => { const s = pace(o.now, o.bud, P.f);
       return `<button class="prow ${s}" data-bud="${esc(o.cat)}"><span><b>${esc(o.cat)}</b><span class="st">${paceTxt[s]}</span></span><span class="num"><b>${inr(o.now)}</b> <span class="tag">of ${inr(o.bud)}</span></span>${meter(o.now, o.bud, P.f, true)}<small>${o.bud - o.now >= 0 ? inr(o.bud - o.now) + ' left' : inr(o.now - o.bud) + ' over'} · usual ${inr(o.usual)} a month</small></button>`; }).join('')
-    + (nb.length ? `<p class="tag" style="margin:14px 0 2px">${B.length ? 'No budget yet. Tap to add one.' : 'Average of the last 6 full months. Tap one to give it a budget.'}</p>` + nb.map(o =>
-      `<button class="prow" data-bud="${esc(o.cat)}"><span>${esc(o.cat)}</span><span class="num">${inr(o.now)} <span class="tag">this month</span></span><small>usual ${inr(o.usual)} a month · + set budget</small></button>`).join('') : '');
+    + (nb.length ? `<details class="fold"><summary>${B.length ? `No budget yet (${nb.length})` : `Usual spending (${nb.length})`}</summary>` + nb.map(o =>
+      `<button class="prow" data-bud="${esc(o.cat)}"><span>${esc(o.cat)}</span><span class="num">${inr(o.now)}</span><small>usual ${inr(o.usual)} a month</small></button>`).join('') + '</details>' : '');
   // Fixed every month: EMIs from the alerts, plus the fixed payments
   const fixT = P.FX.reduce((s, f) => s + f.amt, 0);
-  $('#pfixH').textContent = `Fixed every month: ${inr(fixT + P.emi)}`;
-  const paidTag = (now, amt, last) => now ? `${now >= amt * .95 ? '✓ paid' : 'part paid'} ${inr(now)} on ${dt(last)}` : `not seen in ${mon} yet`;
-  $('#pfix').innerHTML = `<div class="flow">` + P.loans.map(l => `<div class="fl"><span>EMI · ${esc(l.name)}<span class="tag">${paidTag(l.now, l.amt, l.last)} · auto-debit</span></span><b class="num">${inr(l.amt)}</b></div>`).join('') +
-    P.FX.map((f, i) => `<button class="fl" data-fix="${i}"><span>${esc(f.n)}<span class="tag">${f.now ? `${f.now >= f.amt * .95 ? '✓ paid' : 'part paid'} ${inr(f.now)} on ${dt(f.last)}` : `not seen in ${mon} yet`} · category “${esc(f.cat)}” · ✎</span></span><b class="num">${inr(f.amt)}</b></button>`).join('') + '</div>';
+  const nPaid = P.loans.filter(l => l.now >= l.amt * .95).length + P.FX.filter(f => f.now >= f.amt * .95).length, nAll = P.loans.length + P.FX.length;
+  $('#pfixH').textContent = `Fixed every month: ${inr(fixT + P.emi)} · ${nPaid} of ${nAll} paid`;
+  const paidTag = (now, amt, last) => now ? `${now >= amt * .95 ? '✓ paid' : 'part paid'} ${inr(now)} on ${dt(last)}` : 'not paid yet';
+  $('#pfix').innerHTML = `<div class="flow">` + P.loans.map(l => `<div class="fl"><span>EMI · ${esc(l.name)}<span class="tag">${paidTag(l.now, l.amt, l.last)}</span></span><b class="num">${inr(l.amt)}</b></div>`).join('') +
+    P.FX.map((f, i) => `<button class="fl" data-fix="${i}"><span>${esc(f.n)}<span class="tag">${paidTag(f.now, f.amt, f.last)}</span></span><b class="num">${inr(f.amt)}</b></button>`).join('') + '</div>';
   // Pay → spending → savings
   const inc = incomeV(), ppl = (P.L.find(o => o.cat === PPL) || {}), pplPlan = ppl.bud || ppl.usual || 0;
   const dayPlan = B.filter(o => o.cat !== PPL).reduce((s, o) => s + o.bud, 0) || P.L.filter(o => o.cat !== PPL).reduce((s, o) => s + o.usual, 0);
@@ -732,11 +771,11 @@ function plan() {
   $('#pflow').innerHTML = inc ? `<div class="fbar">${seg(P.emi, 'var(--ink)')}${seg(fixT, 'var(--mut)')}${seg(dayPlan, 'var(--acc)')}${seg(pplPlan, 'var(--clay)')}${seg(save, 'var(--good)')}</div>
     <div class="flow"><div class="fl"><span>Take-home pay</span><b class="num">${inr(inc)}</b></div>
     <div class="fl"><span>Loan EMIs</span><b class="num">− ${inr(P.emi)}</b></div>
-    ${fixT ? `<div class="fl"><span>Fixed payments<span class="tag">${P.FX.map(f => esc(f.n)).join(', ')}</span></span><b class="num">− ${inr(fixT)}</b></div>` : ''}
+    ${fixT ? `<div class="fl"><span>Fixed payments</span><b class="num">− ${inr(fixT)}</b></div>` : ''}
     <div class="fl"><span>Everyday spending ${B.some(o => o.cat !== PPL) ? 'budget' : '(usual)'}</span><b class="num">− ${inr(dayPlan)}</b></div>
     <div class="fl"><span>${fixT ? 'Other money' : 'Money'} sent to people ${ppl.bud ? 'budget' : '(usual)'}</span><b class="num">− ${inr(pplPlan)}</b></div>
     <div class="fl ${save >= 0 ? 'save' : 'neg'}"><span><b>${save >= 0 ? 'Left to save' : 'Short by'}</b> · ${Math.round(Math.abs(rate) * 100)}% of pay</span><b class="num">${inr(save)}</b></div></div>
-    <p class="note">${save < 0 ? 'The plan spends more than you take home. Lower a budget above until this turns green.' : rate < .2 ? `A common aim is to save at least 20% of take-home pay (${inr(inc * .2)} here). Trimming a budget above raises this.` : 'You are saving at least 20% of take-home pay on this plan.'}</p>`
+    <p class="note">${save < 0 ? 'Spending more than you take home. Lower a budget to fix this.' : rate < .2 ? `Aim to save 20% of pay (${inr(inc * .2)}).` : 'Saving 20% or more of pay.'}</p>`
     : `<p class="tag">Salary is not in the alert emails. Add your take-home pay to see what this plan leaves you to save.</p>`;
 }
 let budCat = '';
