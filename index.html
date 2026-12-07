@@ -170,6 +170,13 @@ footer .note{font-size:12px}
 .msel select option{color:#141210;background:#fff}
 body.locked .msel{display:none}
 .flow .fl.tot{border-top:2px solid var(--ink);border-bottom:2px solid var(--ink)}
+.dayc{background:linear-gradient(150deg,var(--panel),color-mix(in srgb,var(--good) 10%,var(--panel)))}.dayc[hidden]{display:none}
+.dayc .big{font-size:clamp(28px,7.5vw,40px);font-weight:700;line-height:1.1;letter-spacing:-.02em;color:var(--good)}.dayc .big.up{color:var(--acc)}
+svg.dayc-ch{display:block;width:100%;height:auto;margin:12px 0 4px;overflow:visible}
+.dayc-ch .lim{stroke:var(--ink);stroke-width:1.5;stroke-dasharray:4 4}
+.db path{fill:var(--good)}.db.ov path{fill:var(--acc)}.db .ph{fill:var(--line)}.db.td path{stroke:var(--ink);stroke-width:1.5}
+.db text{font-size:9px;fill:var(--mut);text-anchor:middle}
+.daycats{max-height:40vh;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:4px 10px}
 .okt{color:var(--good);font-weight:700}.bad{color:var(--acc);font-weight:700}
 .stf{display:block}.stf>summary{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;list-style:none;cursor:pointer}.stf>summary::-webkit-details-marker{display:none}
 .rec .fl{padding:6px 0}.rec .fl:nth-last-child(2) b{text-decoration:underline}
@@ -238,6 +245,15 @@ svg.pacec{display:block;width:100%;height:auto;overflow:visible}
     <div id="stBody"></div>
     <div class="btns"><button class="pri" id="stSave" hidden>Add</button><button id="stCancel">Cancel</button></div>
   </dialog>
+  <dialog id="dayDlg" aria-labelledby="dayHd">
+    <h2 id="dayHd">Daily limit</h2>
+    <label class="field" for="dayIn">Amount per day (₹)</label>
+    <input id="dayIn" type="number" inputmode="numeric" min="50" step="50" style="width:100%">
+    <p class="tag" style="margin-top:6px">What you don't spend carries forward to the next days of the month. It starts again on the 1st.</p>
+    <label class="field">Count these (EMIs and fixed transfers never count)</label>
+    <div id="dayCats" class="daycats"></div>
+    <div class="btns"><button class="pri" id="daySave">Save</button><button id="dayCancel">Cancel</button></div>
+  </dialog>
   <dialog id="budDlg" aria-labelledby="budH">
     <h2 id="budH">Monthly budget</h2>
     <p id="budWhat" class="sub"></p>
@@ -264,6 +280,7 @@ svg.pacec{display:block;width:100%;height:auto;overflow:visible}
   <div class="panel" id="detail" hidden></div>
 
   <div class="tab" id="t-overview">
+    <div class="panel dayc" id="dayH"></div>
     <button class="pmini" id="pmini" data-tab="plan"></button>
     <ul class="brief" id="brief" hidden></ul>
     <div>
@@ -274,6 +291,7 @@ svg.pacec{display:block;width:100%;height:auto;overflow:visible}
   </div>
 
   <div class="tab" id="t-plan" hidden>
+    <div class="panel dayc" id="dayPl"></div>
     <div class="panel phero" id="pnow"></div>
     <div class="panel"><h2 id="pbudH">Monthly budgets</h2><div id="pbud"></div></div>
     <div class="panel"><details class="fold" id="pfixD" style="margin:0"><summary id="pfixH">Fixed every month</summary><div id="pfix"></div><button class="chip" id="fixAdd" style="margin-top:10px">+ Add a fixed payment</button></details></div>
@@ -505,7 +523,7 @@ function render() {
   const sal = (DEF.pay || []).filter(p => inRange(p.m) && !CHK.salM.has(String(p.m)) && (!S.m || String(p.m).slice(5, 7) === S.m)).reduce((s, p) => s + (+p.net || 0), 0);
   k.push(`<div class="kpi" style="cursor:default;--c:var(--good)"><b class="in">${inr(sum(inc) + sal)}</b><span>Money in</span><i>${sal ? 'salary + credits' : 'credits'}${S.m ? ' · ' + mName(S.m) : ''}</i></div>`);
   $('#kpis').innerHTML = k.join('');
-  tabs(); trail(); draw(); brief(); broad(); paceChart(); detail(); cats(); merch(); monthsTab(); cards(); emis(); regular(); accts(); list(); plan(); dataTab();
+  tabs(); trail(); draw(); brief(); broad(); paceChart(); detail(); cats(); merch(); monthsTab(); cards(); emis(); regular(); accts(); list(); plan(); dataTab(); daily();
 }
 
 function trail() {
@@ -858,7 +876,7 @@ document.addEventListener('click', e => {
 // Saved on this phone (localStorage 'cfoPlan' = {b: {category: ₹ a month}, income}); data updates never touch it. ----
 // DEF = pay and fixed payments he gave Claude, carried inside the encrypted data file (d.plan); this phone's own edits win.
 let PLAN = { b: {}, income: 0, fixed: null }, DEF = {};
-try { const v = JSON.parse(localStorage.getItem('cfoPlan') || 'null'); if (v && v.b) PLAN = { b: v.b, income: +v.income || 0, fixed: Array.isArray(v.fixed) ? v.fixed : null }; } catch {}
+try { const v = JSON.parse(localStorage.getItem('cfoPlan') || 'null'); if (v && v.b) PLAN = { b: v.b, income: +v.income || 0, fixed: Array.isArray(v.fixed) ? v.fixed : null, daily: +v.daily || 0, dailyOff: Array.isArray(v.dailyOff) ? v.dailyOff : null }; } catch {}
 const fixedList = () => PLAN.fixed || DEF.fixed || [], fixCat = f => f.cat || f.n, incomeV = () => PLAN.income || +DEF.income || 0;
 const savePlan = () => { try { localStorage.setItem('cfoPlan', JSON.stringify(PLAN)); } catch {} };
 const PPL = 'Family & people', up500 = v => Math.ceil(v / 500) * 500;
@@ -1025,6 +1043,53 @@ async function decrypt(doc, key) {
   const aes = await crypto.subtle.importKey('raw', bits.slice(0, 32), { name: 'AES-CBC' }, false, ['decrypt']);
   return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-CBC', iv }, aes, ct)));
 }
+// ---- Daily allowance: a fixed amount a day; what is not spent carries forward to the next days of the month ----
+// e.g. ₹500 a day, ₹200 spent over the first 2 days → ₹800 saved up, so day 3 has ₹1,300.
+// Counts spending from bank and cards, but not EMIs or fixed transfers; categories can be left out (card bill-only totals by default).
+const dailyLim = () => +PLAN.daily || 500;
+const dailyOff = () => new Set(PLAN.dailyOff || ['Card spends (bill only)']);
+function dailyData() {
+  const cm = curM(); if (!cm) return null;
+  const now = new Date(), day = now.getDate(), dim = new Date(+YEAR, +cm, 0).getDate(), lim = dailyLim(), off = dailyOff();
+  const L = outOf(all).filter(t => t.d.slice(5, 7) === cm && grp(t) !== 'emi' && !off.has(t.cat));
+  const per = Array(dim + 1).fill(0); for (const t of L) per[+t.d.slice(8, 10)] -= t.amt;
+  const before = per.slice(1, day).reduce((s, v) => s + v, 0), today = per[day], saved = lim * (day - 1) - before;
+  return { cm, day, dim, lim, per, before, today, saved, avail: saved + lim - today, L };
+}
+function daily() {
+  const D = dailyData(), els = [$('#dayH'), $('#dayPl')];
+  if (!D) { for (const e of els) e.hidden = true; return; }
+  const { cm, day, dim, lim, per, today, saved, avail } = D, over = avail < 0;
+  // Day-by-day bars against the daily limit (dashed line); days still to come are blank.
+  const W = 320, H = 86, pt = 12, pb = 14, bw = W / dim, mx = Math.max(lim * 2, ...per.slice(1, day + 1)), Y = v => pt + (1 - Math.min(v, mx) / mx) * (H - pt - pb);
+  const bars = Array.from({ length: dim }, (_, i) => { const d = i + 1, v = per[d], w = Math.max(2, bw * .62), x = i * bw + (bw - w) / 2;
+    return `<g class="db ${d > day ? 'fut' : v > lim ? 'ov' : ''}${d === day ? ' td' : ''}"><title>${d} ${MON[+cm - 1]}: ${inr(v)}${v > lim ? ` (${inr(v - lim)} over ${inr(lim)})` : ''}</title><rect x="${i * bw}" y="0" width="${bw}" height="${H}" fill="transparent"/>`
+      + (d <= day && v > 0 ? `<path d="${colPath(x, Y(v), w, H - pb - Y(v))}"/>` : `<rect class="ph" x="${x}" y="${H - pb - 2}" width="${w}" height="2"/>`)
+      + (d === 1 || d % 5 === 0 || d === day ? `<text x="${x + w / 2}" y="${H - 2}">${d}</text>` : '') + '</g>'; }).join('');
+  const html = `<div class="dhead"><h2>Today, ${day} ${MON[+cm - 1]}</h2><button class="chip" data-dayedit="1">${inr(lim)} a day ✎</button></div>
+    <div class="big ${over ? 'up' : ''}">${over ? inr(-avail) + ' over' : inr(avail) + ' left today'}</div>
+    <p class="sub" style="margin:2px 0 0">${inr(lim)} for today ${saved >= 0 ? `+ ${inr(saved)} saved from earlier days` : `− ${inr(-saved)} overspent on earlier days`}${today ? ` − ${inr(today)} spent today` : ''}</p>
+    <svg class="dayc-ch" viewBox="0 0 ${W} ${H}" role="img" aria-label="Spending each day of ${mName(cm)} against ${inr(lim)} a day"><line class="lim" x1="0" x2="${W}" y1="${Y(lim)}" y2="${Y(lim)}"/>${bars}</svg>
+    <p class="tag">${mName(cm)} so far: ${inr(D.before + today)} spent of ${inr(lim * day)} allowed · ${inr(lim * dim)} for the month</p>`;
+  for (const e of els) { e.hidden = false; e.innerHTML = html; }
+}
+document.addEventListener('click', e => {
+  if (!e.target.closest('[data-dayedit]')) return;
+  const D = dailyData(), off = dailyOff(), byCat = {};
+  for (const t of outOf(all)) if (D && t.d.slice(5, 7) === D.cm && grp(t) !== 'emi') byCat[t.cat] = (byCat[t.cat] || 0) - t.amt;
+  for (const c of off) byCat[c] ??= 0;
+  $('#dayIn').value = dailyLim();
+  $('#dayCats').innerHTML = Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([c, v]) =>
+    `<label class="radio"><input type="checkbox" value="${esc(c)}" ${off.has(c) ? '' : 'checked'}> <span>${esc(c)} <span class="tag">${inr(v)} this month</span></span></label>`).join('') || '<p class="tag">No spending yet this month.</p>';
+  $('#dayDlg').showModal();
+});
+$('#daySave').addEventListener('click', () => {
+  const v = Math.round(+$('#dayIn').value); if (!(v > 0)) return;
+  PLAN.daily = v; PLAN.dailyOff = [...document.querySelectorAll('#dayCats input')].filter(i => !i.checked).map(i => i.value)
+    .concat([...dailyOff()].filter(c => !document.querySelector(`#dayCats input[value="${CSS.escape(c)}"]`)));
+  savePlan(); $('#dayDlg').close(); daily();
+});
+$('#dayCancel').addEventListener('click', () => $('#dayDlg').close());
 $('#mSel').addEventListener('change', e => { S.m = e.target.value; shown = 100; render(); });
 const getKey = () => { try { return localStorage.getItem('cfoKey') || ''; } catch { return ''; } };
 
