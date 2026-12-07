@@ -663,7 +663,10 @@ function planData() {
   const L = Object.values(C).map(o => ({ ...o, usual: last6.length ? o.hist / last6.length : o.now, bud: +PLAN.b[o.cat] || 0 }));
   const lend = group(out.filter(t => t.cat === 'EMI & loans' && fullM.slice(-2).includes(t.d.slice(5, 7))), 'who');
   const emi = lend.reduce((s, g) => s + median(g.amts), 0), emiNow = sum(out.filter(t => t.cat === 'EMI & loans' && t.d.slice(5, 7) === pm));
-  return { pm, dim, day, live, L, emi, emiNow, FX, f: day / dim };
+  // Each loan: its usual EMI and what was paid to it this month.
+  const loans = lend.map(g => { const P = out.filter(t => t.cat === 'EMI & loans' && t.who === g.name && t.d.slice(5, 7) === pm);
+    return { name: g.name, amt: median(g.amts), now: sum(P), last: P.reduce((s, t) => t.d > s ? t.d : s, '') }; });
+  return { pm, dim, day, live, L, emi, emiNow, loans, FX, f: day / dim };
 }
 // ok = within today's share of the budget, warn = ahead of pace, over = past the budget
 const pace = (spent, bud, f) => spent > bud ? 'over' : spent > bud * Math.min(1, f + .1) ? 'warn' : 'ok';
@@ -703,7 +706,8 @@ function plan() {
   // Fixed every month: EMIs from the alerts, plus the fixed payments
   const fixT = P.FX.reduce((s, f) => s + f.amt, 0);
   $('#pfixH').textContent = `Fixed every month: ${inr(fixT + P.emi)}`;
-  $('#pfix').innerHTML = `<div class="flow"><div class="fl"><span>Loan EMIs<span class="tag">${P.emiNow ? `${inr(P.emiNow)} paid in ${mon}` : 'from your bank alerts'}</span></span><b class="num">${inr(P.emi)}</b></div>` +
+  const paidTag = (now, amt, last) => now ? `${now >= amt * .95 ? '✓ paid' : 'part paid'} ${inr(now)} on ${dt(last)}` : `not seen in ${mon} yet`;
+  $('#pfix').innerHTML = `<div class="flow">` + P.loans.map(l => `<div class="fl"><span>EMI · ${esc(l.name)}<span class="tag">${paidTag(l.now, l.amt, l.last)} · auto-debit</span></span><b class="num">${inr(l.amt)}</b></div>`).join('') +
     P.FX.map((f, i) => `<button class="fl" data-fix="${i}"><span>${esc(f.n)}<span class="tag">${f.now ? `${f.now >= f.amt * .95 ? '✓ paid' : 'part paid'} ${inr(f.now)} on ${dt(f.last)}` : `not seen in ${mon} yet`} · category “${esc(f.cat)}” · ✎</span></span><b class="num">${inr(f.amt)}</b></button>`).join('') + '</div>';
   // Pay → spending → savings
   const inc = incomeV(), ppl = (P.L.find(o => o.cat === PPL) || {}), pplPlan = ppl.bud || ppl.usual || 0;
