@@ -736,7 +736,29 @@ function tabs() {
   for (const b of document.querySelectorAll('#tabs [data-tab]')) b.setAttribute('aria-selected', b.dataset.tab === on);
   for (const t of document.querySelectorAll('.tab')) t.hidden = t.id !== 't-' + S.tab;
   for (const id of ['months', 'cards', 'emis', 'regular', 'data']) { const t = $('#t-' + id); if (!t.querySelector('.backbtn')) t.insertAdjacentHTML('afterbegin', '<button class="backbtn" data-tab="more">‹ More</button>'); }
+  syncHist();
 }
+// ---- Phone Back button: step back inside the app instead of closing it ----
+// Away from Home (another tab, a filter, or an open box) the app keeps one extra history entry; Back uses it up:
+// it closes the open box, or goes from a More page to More, from any other tab to Home, or clears the filter on Home.
+// Only on plain Home does Back leave the app.
+const SUBS = ['months', 'cards', 'emis', 'regular', 'data'];
+let pushed = false;
+const atRoot = () => S.tab === 'overview' && !S.g && !S.c && !S.w && !S.a && !document.querySelector('dialog[open]');
+function syncHist() { if (!pushed && !atRoot()) { history.pushState({ cfo: 1 }, ''); pushed = true; } }
+const showModal0 = HTMLDialogElement.prototype.showModal;
+HTMLDialogElement.prototype.showModal = function () { showModal0.call(this); syncHist(); };
+addEventListener('popstate', () => {
+  if (!pushed) return; pushed = false;
+  const dlg = document.querySelector('dialog[open]');
+  if (!dlg && atRoot()) return history.back(); // already on plain Home (e.g. came back with the bottom bar): leave the app
+  if (dlg) dlg.close();
+  else if (SUBS.includes(S.tab)) S.tab = 'more';
+  else if (S.tab !== 'overview') S.tab = 'overview';
+  else { Object.assign(S, { g: '', c: '', w: '', a: '' }); shown = 100; }
+  render();
+  if (!dlg) scrollTo({ top: S.tab === 'overview' ? 0 : document.querySelector('.trail').nextElementSibling.getBoundingClientRect().top + scrollY - 8 });
+});
 function accts() {
   const list = [...new Set(all.map(t => t.acct))];
   const html = ['', ...list].map(a => `<button class="chip ${S.a === a ? 'on' : ''}" data-a="${esc(a)}">${a ? esc(a) : 'All accounts'}</button>`).join('');
