@@ -954,14 +954,15 @@ function planData() {
   const cardDue = bills.filter(b => b.d.slice(5, 7) === pmPrev).reduce((s, b) => s + b.amt, 0);
   const cardBill = cardPaid || cardDue; // what was actually paid; until then the bill
   // Fixed items charged on a card last month (Claude) are inside this bill: already taken off as a fixed transfer.
-  const fixOnCard = sum(out.filter(t => /card/i.test(t.acct) && FX.some(f => f.cat === t.cat) && t.d.slice(5, 7) === pmPrev));
+  // The card bill is taken in full: Claude, charged on the card a month ahead, is not in the bill being paid (he confirmed this).
+  const fixOnCard = 0;
   // Spending under the daily limit this month (bank UPI etc. + card), by category.
   const off = dailyOff(), dl = out.filter(t => t.d.slice(5, 7) === pm && grp(t) !== 'emi' && !off.has(t.cat));
   const exp = Object.values(dl.reduce((o, t) => { const c = o[t.cat] ||= { cat: t.cat, amt: 0, bank: 0, card: 0 }; c.amt -= t.amt; c[/card/i.test(t.acct) ? 'card' : 'bank'] -= t.amt; return o; }, {})).sort((a, b) => b.amt - a.amt);
   const cardPaidOn = all.filter(t => t.cat === 'Credit card bill' && t.amt < 0 && !/card/i.test(t.acct) && t.d.slice(5, 7) === pm).reduce((s, t) => t.d > s ? t.d : s, '');
   // Next month's card payment is known once this month's bill is generated (around the 16th, email by the 18th).
   const nb = bills.filter(b => b.d.slice(5, 7) === pm), cardNext = nb.reduce((s, b) => s + b.amt, 0), cardNextOn = nb.reduce((s, b) => b.d > s ? b.d : s, '');
-  const fixOnCardNow = sum(out.filter(t => /card/i.test(t.acct) && FX.some(f => f.cat === t.cat) && t.d.slice(5, 7) === pm));
+  const fixOnCardNow = 0;
   return { pm, dim, day, live, L, emi, emiNow, loans, FX, sp, cardPaid, cardPaidOn, cardDue, cardBill, fixOnCard, cardNext, cardNextOn, fixOnCardNow, exp, f: day / dim };
 }
 // ok = within today's share of the budget, warn = ahead of pace, over = past the budget
