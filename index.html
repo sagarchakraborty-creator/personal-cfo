@@ -296,11 +296,11 @@ svg.pacec{display:block;width:100%;height:auto;overflow:visible}
 
   <div class="tab" id="t-plan" hidden>
     <button class="rban" id="rbanP" data-tab="recon" hidden></button>
-    <div class="panel dayc" id="dayPl"></div>
     <div class="panel phero" id="pnow"></div>
+    <div class="panel dayc" id="dayPl"></div>
     <div class="panel"><h2 id="pbudH">Monthly budgets</h2><div id="pbud"></div></div>
     <div class="panel"><details class="fold" id="pfixD" style="margin:0"><summary id="pfixH">Fixed every month</summary><div id="pfix"></div><button class="chip" id="fixAdd" style="margin-top:10px">+ Add a fixed payment</button></details></div>
-    <div class="panel"><h2>Pay → transfers → spending</h2>
+    <div class="panel"><h2 id="pflowH">Pay → transfers → spending</h2>
       <div id="pflow"></div>
       <details class="fold"><summary>Change take-home pay</summary>
       <div class="tools"><input id="pinc" type="number" inputmode="numeric" min="0" step="1000" placeholder="e.g. 150000" aria-label="Monthly take-home pay (₹)"></div>
@@ -935,8 +935,13 @@ function planData() {
   const pmPrev = String(mi - 1 || 12).padStart(2, '0');
   const cardPaid = sum(all.filter(t => t.cat === 'Credit card bill' && t.amt < 0 && !/card/i.test(t.acct) && t.d.slice(5, 7) === pm));
   const cardDue = bills.filter(b => b.d.slice(5, 7) === pmPrev).reduce((s, b) => s + b.amt, 0);
-  const cardBill = Math.max(cardPaid, cardDue);
-  return { pm, dim, day, live, L, emi, emiNow, loans, FX, sp, cardPaid, cardDue, cardBill, f: day / dim };
+  const cardBill = cardPaid || cardDue; // what was actually paid; until then the bill
+  // Fixed items charged on a card last month (Claude) are inside this bill: already taken off as a fixed transfer.
+  const fixOnCard = sum(out.filter(t => /card/i.test(t.acct) && FX.some(f => f.cat === t.cat) && t.d.slice(5, 7) === pmPrev));
+  // Spending under the daily limit this month (bank UPI etc. + card), by category.
+  const off = dailyOff(), dl = out.filter(t => t.d.slice(5, 7) === pm && grp(t) !== 'emi' && !off.has(t.cat));
+  const exp = Object.values(dl.reduce((o, t) => { const c = o[t.cat] ||= { cat: t.cat, amt: 0, bank: 0, card: 0 }; c.amt -= t.amt; c[/card/i.test(t.acct) ? 'card' : 'bank'] -= t.amt; return o; }, {})).sort((a, b) => b.amt - a.amt);
+  return { pm, dim, day, live, L, emi, emiNow, loans, FX, sp, cardPaid, cardDue, cardBill, fixOnCard, exp, f: day / dim };
 }
 // ok = within today's share of the budget, warn = ahead of pace, over = past the budget
 const pace = (spent, bud, f) => spent > bud ? 'over' : spent > bud * Math.min(1, f + .1) ? 'warn' : 'ok';
@@ -960,14 +965,27 @@ function plan() {
     : `<b>Plan your month</b><span>Set a budget for each kind of spending; the app tracks it every day →</span>`;
   // This month
   const proj = P.live && P.day >= 3 ? spent / P.f : 0, fProj = P.live && P.day >= 3 ? spNow / P.f : 0;
+  // The month in one place: pay − EMIs − fixed transfers − card bill paid = remaining cash; out of it the ₹500-a-day spending; the rest.
+  const cardNet = Math.max(0, P.cardBill - P.fixOnCard), cash = inc - P.emi - fixT - cardNet;
+  const used = P.exp.reduce((s, c) => s + c.amt, 0), rest = cash - used, restPlan = cash - monthLim;
+  const row = (a, b, cls = '') => `<div class="fl ${cls}"><span>${a}</span><b class="num">${b}</b></div>`;
+  const top = P.exp.slice(0, 7), other = P.exp.slice(7).reduce((s, c) => s + c.amt, 0);
   $('#pnow').innerHTML = inc
-    ? `<span class="tag">${mon}${P.live ? `, day ${P.day} of ${P.dim}` : ''}</span>
-      <div class="big">${fLeft >= 0 ? inr(fLeft) + ' available' : inr(-fLeft) + ' over'}</div>
-      <span class="sub">${inr(free)} after EMIs and fixed transfers (incl. Claude on the card) · ${inr(spNow)} spent · <b>${paceTxt[fst]}</b></span>
-      ${meter(spNow, Math.max(free, 1), P.f)}
-      <div class="stat"><div><b>${inr(DL)}</b><span>daily limit · ${inr(monthLim)} for ${mon}</span></div><div><b class="${free - monthLim < 0 ? 'up' : ''}">${inr(free - monthLim)}</b><span>${free - monthLim >= 0 ? 'left to save if you keep to it' : 'short even at the limit'}</span></div>
-      <div><b>${inr(P.sp.card)}</b><span>other card spends (count in the limit)</span></div></div>
-      ${fProj ? `<p class="tag" style="margin-top:8px">At this pace: ${inr(fProj)} by month end${fProj > free ? `, ${inr(fProj - free)} more than is available` : ''}.</p>` : ''}`
+    ? `<h2 style="margin:0">${mon} ${YEAR}${P.live ? ` · day ${P.day} of ${P.dim}` : ''}</h2>
+      <div class="flow">${row('Take-home pay', inr(inc))}
+      ${row('Less loan EMIs', '− ' + inr(P.emi))}
+      ${row(`Less fixed transfers<span class="tag">${P.FX.map(f => esc(f.n)).join(', ')}</span>`, '− ' + inr(fixT))}
+      ${row(`Less credit card bill ${P.cardPaid ? 'paid' : 'due'}<span class="tag">${P.cardPaid ? `paid ${inr(P.cardPaid)}` : `bill ${inr(P.cardDue)}, not paid yet`}${P.fixOnCard ? ` · ${inr(P.fixOnCard)} of it is a fixed item (Claude), already taken off above` : ''}</span>`, '− ' + inr(cardNet))}
+      ${row('<b>Remaining cash</b>', inr(cash), 'tot')}</div>
+      <h3 style="margin:14px 0 2px">Out of it: daily spending (${inr(DL)} a day)</h3>
+      <p class="tag" style="margin:0 0 6px">${inr(used)} spent so far, UPI and bank ${inr(P.sp.bank)} + card ${inr(P.sp.card)} · ${inr(DL * P.day)} allowed by today · ${inr(monthLim)} for the month</p>
+      ${meter(used, Math.max(monthLim, 1), P.f)}
+      <div class="flow">${top.map(c => `<button class="fl" data-go="entries" data-cat="${esc(c.cat)}"><span>${esc(c.cat)}<span class="tag">${c.card && c.bank ? `UPI/bank ${inr(c.bank)} · card ${inr(c.card)}` : c.card ? 'card' : 'UPI/bank'}</span></span><b class="num">${inr(c.amt)}</b></button>`).join('')}
+      ${other ? row('Everything else', inr(other)) : ''}${row('<b>Total daily spending</b>', inr(used), 'tot')}</div>
+      <h3 style="margin:14px 0 2px">The rest</h3>
+      <div class="flow">${row('Remaining cash − daily spending so far', inr(rest), rest >= 0 ? 'save' : 'neg')}
+      ${row(`If you keep to ${inr(DL)} a day for the month<span class="tag">${inr(cash)} − ${inr(monthLim)}</span>`, inr(restPlan), restPlan >= 0 ? 'save' : 'neg')}</div>
+      <p class="note">${restPlan >= 0 ? `That ${inr(restPlan)} is what you can save or invest this month.` : `Even at ${inr(DL)} a day, the month is short by ${inr(-restPlan)}.`}${fProj ? ` At this pace daily spending reaches ${inr(fProj)} by month end.` : ''}</p>`
     : bud
     ? `<span class="tag">${mon}${P.live ? `, day ${P.day} of ${P.dim}` : ''}</span>
       <div class="big">${left >= 0 ? inr(left) + ' left' : inr(-left) + ' over budget'}</div>
@@ -998,7 +1016,10 @@ function plan() {
   if (document.activeElement !== $('#pinc')) $('#pinc').value = inc || '';
   $('#pincNote').textContent = PLAN.income ? 'Your own figure, saved on this phone. Clear the box to go back to the payslip figure.' : DEF.incomeNote || '';
   const seg = (v, c) => inc && v > 0 ? `<i style="width:${Math.min(100, v / inc * 100).toFixed(1)}%;background:${c}"></i>` : '';
-  $('#pflow').innerHTML = inc ? `<div class="fbar">${seg(P.emi, 'var(--ink)')}${seg(fixT, 'var(--mut)')}${seg(Math.min(plannedSp, Math.max(free, 0)), 'var(--acc)')}${seg(save, 'var(--good)')}</div>
+  // With take-home pay set, the summary at the top already shows this; keep only the pay box here.
+  $('#pflowH').textContent = inc ? 'Take-home pay' : 'Pay → transfers → spending';
+  if (inc) $('#pflow').innerHTML = `<p class="tag" style="margin:0">${inr(inc)} a month. The month's summary is at the top of Plan.</p>`;
+  else $('#pflow').innerHTML = inc ? `<div class="fbar">${seg(P.emi, 'var(--ink)')}${seg(fixT, 'var(--mut)')}${seg(Math.min(plannedSp, Math.max(free, 0)), 'var(--acc)')}${seg(save, 'var(--good)')}</div>
     <div class="flow"><div class="fl"><span>Take-home pay</span><b class="num">${inr(inc)}</b></div>
     <div class="fl"><span>Loan EMIs</span><b class="num">− ${inr(P.emi)}</b></div>
     ${fixT ? `<div class="fl"><span>Fixed transfers<span class="tag">${P.FX.map(f => esc(f.n)).join(', ')}</span></span><b class="num">− ${inr(fixT)}</b></div>` : ''}
