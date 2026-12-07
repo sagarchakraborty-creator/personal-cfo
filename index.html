@@ -454,7 +454,8 @@ function catOf(desc, who, amt, acct, tags) {
   let cat = Cat.guess(desc, amt, tags);
   const s = desc + ' ' + who;
   for (const [re, c] of FIX) if (re.test(s)) { cat = amt > 0 && Cat.KIND[c] === 'exp' ? 'Refunds & cashback' : c; break; }
-  if (/^IMPS|^NEFT/.test(desc) && amt < 0) cat = 'Family & people';
+  // Transfers to people who are not family go to Others (he asked); Wife and Papa are fixed items, matched below.
+  if (/^IMPS|^NEFT/.test(desc) && amt < 0) cat = 'Others';
   if (cat === 'Transport & fuel') cat = 'Transport'; // fuel now lives under Car
   // A payment that matches a fixed item's search text goes to that item's category (Wife, Papa, Claude…).
   // The search text can hold several terms separated by commas (a name, an account ending…); any one matches.
@@ -463,7 +464,6 @@ function catOf(desc, who, amt, acct, tags) {
   // A standing instruction on a bank statement may not carry the search text (statements word it differently from emails):
   // a bank debit of exactly its amount, filed as a transfer, is that fixed item (Papa's ₹35,000 counted as daily spending otherwise).
   if (amt < 0 && !/card/i.test(acct || '') && ['Family & people', 'Others', 'Transfers'].includes(cat)) { const f = fixedList().find(f => f.si && Math.abs(-amt - (+f.amt || 0)) < 1); if (f) cat = fixCat(f); }
-  if (cat === 'Others' && /^UPI\/DR/.test(desc) && (/@(ybl|ibl|axl|ok\w+|pt\w+|fam|airtel|nyes|ikwik|paytm)$/i.test(desc) || /paytmqr|\/q\d/.test(desc))) cat = 'Family & people';
   // Money coming back from someone you make a fixed transfer to (e.g. from your wife) is filed under that transfer, not income.
   if (amt > 0) for (const f of fixedList().filter(f => f.ppl)) { const ks = String(f.match || '').split(/[,|]/).map(keyOf).filter(Boolean), w = keyOf(who + ' ' + desc); if (ks.some(k => w.includes(k))) { cat = fixCat(f); break; } }
   return cat;
