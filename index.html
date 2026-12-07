@@ -460,6 +460,9 @@ function catOf(desc, who, amt, acct, tags) {
   // The search text can hold several terms separated by commas (a name, an account ending…); any one matches.
   // With "near" set, the amount must also be close (Google Play carries Claude and smaller subscriptions).
   if (amt < 0) for (const f of fixedList()) { if (f.near && Math.abs(-amt - (+f.amt || 0)) > (+f.amt || 0) * .1) continue; const ks = String(f.match || '').split(/[,|]/).map(keyOf).filter(Boolean), w = keyOf(who + ' ' + acct + ' ' + desc); if (ks.some(k => w.includes(k))) { cat = fixCat(f); break; } }
+  // A standing instruction on a bank statement may not carry the search text (statements word it differently from emails):
+  // a bank debit of exactly its amount, filed as a transfer, is that fixed item (Papa's ₹35,000 counted as daily spending otherwise).
+  if (amt < 0 && !/card/i.test(acct || '') && ['Family & people', 'Others', 'Transfers'].includes(cat)) { const f = fixedList().find(f => f.si && Math.abs(-amt - (+f.amt || 0)) < 1); if (f) cat = fixCat(f); }
   if (cat === 'Others' && /^UPI\/DR/.test(desc) && (/@(ybl|ibl|axl|ok\w+|pt\w+|fam|airtel|nyes|ikwik|paytm)$/i.test(desc) || /paytmqr|\/q\d/.test(desc))) cat = 'Family & people';
   // Money coming back from someone you make a fixed transfer to (e.g. from your wife) is filed under that transfer, not income.
   if (amt > 0) for (const f of fixedList().filter(f => f.ppl)) { const ks = String(f.match || '').split(/[,|]/).map(keyOf).filter(Boolean), w = keyOf(who + ' ' + desc); if (ks.some(k => w.includes(k))) { cat = fixCat(f); break; } }
@@ -1316,7 +1319,7 @@ function fromLines(lines, card, open) {
 // A card statement talks about dues and a credit limit; a bank statement does not.
 const isCardText = t => /credit card|card no|card number/i.test(t) && /total dues|total amount due|minimum (amount )?due|payment due date|credit limit/i.test(t);
 let stPending = null, stBuf = null, stName = '';
-window.CFO_T = { summary, fromLines, recon: (...a) => recon(...a), isCard: t => isCardText(t), claudeOut: () => all.filter(t => t.amt < 0 && notDaily(t)).map(t => t.d + ' ' + t.amt + ' ' + t.who) }; // for testing the reader
+window.CFO_T = { summary, fromLines, recon: (...a) => recon(...a), isCard: t => isCardText(t), catOf: (...a) => catOf(...a), claudeOut: () => all.filter(t => t.amt < 0 && notDaily(t)).map(t => t.d + ' ' + t.amt + ' ' + t.who) }; // for testing the reader
 async function readStatement(password) {
   const isPdf = /\.pdf$/i.test(stName), isX = /\.xlsx?$/i.test(stName);
   let rows = [], text = '';
