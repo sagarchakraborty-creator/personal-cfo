@@ -935,7 +935,10 @@ function planData() {
   // Each loan: its EMI and what was paid to it this month. His own list wins; otherwise the loans seen in the alerts.
   const LL = loanList(), terms = s => String(s || '').toLowerCase().split(/[,|]/).map(x => x.trim()).filter(Boolean);
   const loans = LL ? LL.map((l, i) => { const k = terms(l.match || l.n), P = out.filter(t => t.d.slice(5, 7) === pm && t.amt < 0 && k.some(w => (t.who + ' ' + (t.desc || '')).toLowerCase().includes(w)));
-      return { i, name: l.n, amt: +l.amt || 0, now: sum(P), last: P.reduce((s, t) => t.d > s ? t.d : s, '') }; })
+      const o = { i, name: l.n, amt: +l.amt || 0, now: sum(P), last: P.reduce((s, t) => t.d > s ? t.d : s, '') };
+      // A loan the bank debits itself (no email, e.g. HDFC's own loan) counts as paid from its day.
+      if (l.auto && !o.now && (day >= l.auto || !live)) { o.now = o.amt; o.last = `${YEAR}-${pm}-${String(l.auto).padStart(2, '0')}`; }
+      return o; })
     : lend.map(g => { const P = out.filter(t => t.cat === 'EMI & loans' && t.who === g.name && t.d.slice(5, 7) === pm);
       return { name: g.name, amt: median(g.amts), now: sum(P), last: P.reduce((s, t) => t.d > s ? t.d : s, '') }; });
   const emi = loans.reduce((s, l) => s + l.amt, 0);
@@ -1094,8 +1097,8 @@ const fixPlain = f => ({ n: f.n, cat: fixCat(f), amt: +f.amt || 0, match: f.matc
 $('#fixAdd').addEventListener('click', () => openFix(-1));
 document.addEventListener('click', e => { const b = e.target.closest('[data-fix]'); if (b) openFix(+b.dataset.fix); });
 $('#fixSave').addEventListener('click', () => {
-  if (loanMode) { const L = loansNow().map(l => ({ n: l.n, amt: +l.amt || 0, match: l.match || '' }));
-    const l = { n: $('#fixN').value.trim().slice(0, 40) || 'Loan', amt: Math.max(0, Math.round(+$('#fixA').value || 0)), match: $('#fixM').value.trim().slice(0, 60) };
+  if (loanMode) { const L = loansNow().map(l => ({ n: l.n, amt: +l.amt || 0, match: l.match || '', ...(l.auto ? { auto: +l.auto } : {}) }));
+    const l = { n: $('#fixN').value.trim().slice(0, 40) || 'Loan', amt: Math.max(0, Math.round(+$('#fixA').value || 0)), match: $('#fixM').value.trim().slice(0, 60), ...(fixI >= 0 && L[fixI].auto ? { auto: L[fixI].auto } : {}) };
     if (fixI < 0) L.push(l); else L[fixI] = l; PLAN.loans = L; savePlan(); $('#fixDlg').close(); return rebuild(); }
   const L = fixedList().map(fixPlain), n = $('#fixN').value.trim().slice(0, 40) || 'Fixed payment';
   // The item's category is its name: payments filed under that name count as this payment.
