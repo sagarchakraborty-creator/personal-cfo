@@ -366,6 +366,8 @@ const short = n => { n = Math.abs(n); return n >= 1e5 ? (n / 1e5).toFixed(n >= 1
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const YEAR = '2026';
+// Figures start here; anything earlier is left out of the app.
+const START = '2026-07-01', inRange = d => String(d).startsWith(YEAR) && String(d) >= START.slice(0, String(d).length);
 const GROUPS = { day: ['Everyday spending', 'var(--acc)'], ppl: ['Sent to people', 'var(--clay)'], emi: ['EMIs & fixed transfers', 'var(--ink)'] };
 // Fixed payments marked ppl (money to family) count with "Sent to people"; PPLC is refreshed in rebuild().
 let PPLC = new Set(), FIXC = new Set(); // FIXC: every fixed payment's category (Wife, Papa, Claude…)
@@ -441,8 +443,8 @@ function build(mails) {
   const out = [], seen = new Set(), bs = new Map();
   CHK = { alerts: 0, refDup: 0, matched: 0, added: 0, billsReplaced: [], salM: new Set() };
   for (const m of mails) {
-    const b = parseBill(m.text); if (b) { if (b.d.startsWith(YEAR) && !SKIP_CARDS.includes(b.acct)) bs.set(b.acct + b.d, b); continue; }
-    const r = Alerts.parse(m); if (!r || !r.date.startsWith(YEAR)) continue;
+    const b = parseBill(m.text); if (b) { if (inRange(b.d) && !SKIP_CARDS.includes(b.acct)) bs.set(b.acct + b.d, b); continue; }
+    const r = Alerts.parse(m); if (!r || !inRange(r.date)) continue;
     // The same alert can arrive twice; the bank reference number keeps only one.
     // Alerts without a reference (auto-debits) are the same alert when account, date, amount and narration all match.
     const k = r.ref ? r.acctHint + r.ref : `n|${r.acctHint}|${r.date}|${r.amt}|${r.desc}`; if (seen.has(k)) { CHK.refDup++; continue; } seen.add(k);
@@ -457,7 +459,7 @@ function build(mails) {
   const pay = (DEF.pay || []);
   for (const f of STMT.files) {
     const card = f.kind === 'card';
-    for (const r of STMT.rows) { if (r.f !== f.id || !r.d.startsWith(YEAR)) continue;
+    for (const r of STMT.rows) { if (r.f !== f.id || !inRange(r.d)) continue;
       const hit = (idx.get(f.acct + '|' + Math.round(r.amt)) || []).find(t => !t.stmt && Math.abs(t.amt - r.amt) < 1 && Math.abs(dayN(t.d) - dayN(r.d)) <= 1);
       if (hit) { hit.stmt = true; CHK.matched++; continue; }
       const who = Cat.merchant(r.desc) || r.desc.slice(0, 40);
@@ -492,7 +494,7 @@ function render() {
   $('#head').textContent = S.m ? `${mName(S.m)}${S.m === curM() ? ' so far' : ''}: ${inr(sum(dayAll.filter(t => t.d.slice(5, 7) === S.m)))} on everyday spending`
     : `About ${inr(perMonth(dayAll))} a month on everyday spending`;
   // Month drop-down: newest first, then the whole year.
-  $('#mSel').innerHTML = months.slice().reverse().map(m => `<option value="${m}">${mName(m)} ${YEAR}${m === curM() ? ' (this month)' : ''}</option>`).join('') + `<option value="">Whole year ${YEAR}</option>`;
+  $('#mSel').innerHTML = months.slice().reverse().map(m => `<option value="${m}">${mName(m)} ${YEAR}${m === curM() ? ' (this month)' : ''}</option>`).join('') + `<option value="">All months (${MON[+months[0] - 1]}–${MON[+months.at(-1) - 1]} ${YEAR})</option>`;
   $('#mSel').value = S.m;
   $('#lead').textContent = `Updated ${at ? new Date(at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—'}`;
   const inM = L => S.m ? L.filter(t => t.d.slice(5, 7) === S.m) : L;
@@ -500,7 +502,7 @@ function render() {
     return `<button class="kpi ${S.g === g ? 'on' : ''}" style="--c:${col}" data-g="${g}" aria-pressed="${S.g === g}"><em class="sw" style="background:${col}"></em><b>${inr(v)}</b><span>${label}</span><i>${S.m ? `usual ${inr(avg)}` : `${inr(avg)} a month`}</i></button>`; });
   const inc = inM(pick('mgcw').filter(t => t.amt > 0 && t.kind !== 'xfer'));
   // Salary from his payslips (not emailed by the bank), carried in the encrypted plan.
-  const sal = (DEF.pay || []).filter(p => String(p.m).startsWith(YEAR) && !CHK.salM.has(String(p.m)) && (!S.m || String(p.m).slice(5, 7) === S.m)).reduce((s, p) => s + (+p.net || 0), 0);
+  const sal = (DEF.pay || []).filter(p => inRange(p.m) && !CHK.salM.has(String(p.m)) && (!S.m || String(p.m).slice(5, 7) === S.m)).reduce((s, p) => s + (+p.net || 0), 0);
   k.push(`<div class="kpi" style="cursor:default;--c:var(--good)"><b class="in">${inr(sum(inc) + sal)}</b><span>Money in</span><i>${sal ? 'salary + credits' : 'credits'}${S.m ? ' · ' + mName(S.m) : ''}</i></div>`);
   $('#kpis').innerHTML = k.join('');
   tabs(); trail(); draw(); brief(); broad(); paceChart(); detail(); cats(); merch(); monthsTab(); cards(); emis(); regular(); accts(); list(); plan(); dataTab();
