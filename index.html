@@ -960,7 +960,7 @@ function planData() {
   // The card bill is taken in full: Claude, charged on the card a month ahead, is not in the bill being paid (he confirmed this).
   const fixOnCard = 0;
   // Spending under the daily limit this month (bank UPI etc. + card), by category.
-  const off = dailyOff(), dl = out.filter(t => t.d.slice(5, 7) === pm && grp(t) !== 'emi' && !off.has(t.cat));
+  const off = dailyOff(), dl = out.filter(t => t.d.slice(5, 7) === pm && grp(t) !== 'emi' && !off.has(t.cat) && !notDaily(t));
   const exp = Object.values(dl.reduce((o, t) => { const c = o[t.cat] ||= { cat: t.cat, amt: 0, bank: 0, card: 0 }; c.amt -= t.amt; c[/card/i.test(t.acct) ? 'card' : 'bank'] -= t.amt; return o; }, {})).sort((a, b) => b.amt - a.amt);
   const cardPaidOn = all.filter(t => t.cat === 'Credit card bill' && t.amt < 0 && !/card/i.test(t.acct) && t.d.slice(5, 7) === pm).reduce((s, t) => t.d > s ? t.d : s, '');
   // Next month's card payment is known once this month's bill is generated (around the 16th, email by the 18th).
@@ -1151,11 +1151,15 @@ async function decrypt(doc, key) {
 // Counts bank spending only (cards are paid through the card bill), never EMIs or fixed transfers; categories can be left out.
 const dailyLim = () => +PLAN.daily || 500;
 const dailyOff = () => new Set(PLAN.dailyOff || ['Card spends (bill only)']);
+// Charges left out of the daily limit (he asked: Claude never counts). Anthropic/Claude always;
+// a Google Play charge only when it is near the Claude amount, so other Play purchases still count.
+const notDaily = t => { const s = ((t.who || '') + ' ' + (t.desc || '')).toLowerCase(), a = Math.abs(t.amt), c = +PLAN.claudeAmt || 12494;
+  return /anthropic|claude/.test(s) || (/google\s?play/.test(s) && Math.abs(a - c) <= c * 0.1); };
 function dailyData() {
   const cm = curM(); if (!cm) return null;
   const now = new Date(), day = now.getDate(), dim = new Date(+YEAR, +cm, 0).getDate(), lim = dailyLim(), off = dailyOff();
   // Bank and card spending; Claude (on the card), EMIs and fixed transfers are taken off before the limit.
-  const L = outOf(all).filter(t => t.d.slice(5, 7) === cm && grp(t) !== 'emi' && !off.has(t.cat));
+  const L = outOf(all).filter(t => t.d.slice(5, 7) === cm && grp(t) !== 'emi' && !off.has(t.cat) && !notDaily(t));
   const per = Array(dim + 1).fill(0); for (const t of L) per[+t.d.slice(8, 10)] -= t.amt;
   const before = per.slice(1, day).reduce((s, v) => s + v, 0), today = per[day], saved = lim * (day - 1) - before;
   return { cm, day, dim, lim, per, before, today, saved, avail: saved + lim - today, L };
@@ -1306,7 +1310,7 @@ function fromLines(lines, card, open) {
 // A card statement talks about dues and a credit limit; a bank statement does not.
 const isCardText = t => /credit card|card no|card number/i.test(t) && /total dues|total amount due|minimum (amount )?due|payment due date|credit limit/i.test(t);
 let stPending = null, stBuf = null, stName = '';
-window.CFO_T = { summary, fromLines, recon: (...a) => recon(...a), isCard: t => isCardText(t) }; // for testing the reader
+window.CFO_T = { summary, fromLines, recon: (...a) => recon(...a), isCard: t => isCardText(t), claudeOut: () => all.filter(t => t.amt < 0 && notDaily(t)).map(t => t.d + ' ' + t.amt + ' ' + t.who) }; // for testing the reader
 async function readStatement(password) {
   const isPdf = /\.pdf$/i.test(stName), isX = /\.xlsx?$/i.test(stName);
   let rows = [], text = '';
