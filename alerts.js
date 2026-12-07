@@ -46,7 +46,7 @@ const Alerts = (() => {
     // NACH / auto-debit (EMIs): "Rs.13700.00 has been debited from HDFC Bank Account Number XXXX2416 towards RACPC FARIDABAD-SBIN0011528 with UMRN … on 05-Nov-2026."
     { re: /Rs\.?\s?([\d,]+(?:\.\d+)?) has been debited from HDFC Bank Account (?:Number|No\.?) [X*x]*(\d{4}) towards ([^\n]{2,80}?) with UMRN (\S+) on (\d{1,2}-[A-Za-z]{3}-\d{2,4})/i,
       f: m => ({ amt: -num(m[1]), acct: 'HDFC Bank ' + m[2], date: day(m[5]), ref: '', desc: `ACH D- ${clean(m[3])} UMRN ${m[4]}`, m: lenderName(m[3]), tags: 'emi' }) },
-    // IMPS/NEFT out: "INR 20,000.00 has been debited from your account ending xx2416 on 05-10-26 and credited to the account ending xx6824 via IMPS."
+    // IMPS/NEFT out: "INR 20,000.00 has been debited from your account ending xx0000 on 05-10-26 and credited to the account ending xx1234 via IMPS."
     { re: /INR ([\d,]+(?:\.\d+)?) has been debited from your account ending [X*x]*(\d{4}) on (\d{2}-\d{2}-\d{2,4}) and credited to the account ending [X*x]*(\d{4}) via (\w+)/i,
       f: m => ({ amt: -num(m[1]), acct: 'HDFC Bank ' + m[2], date: day(m[3]), ref: '', desc: `${m[5].toUpperCase()}/DR/to A/c xx${m[4]}`, m: `Transfer to A/c xx${m[4]}` }) },
     // NetBanking transfer to a saved payee: "Rs. 100000 has been deducted from your HDFC Bank account ending in XX2416 for a transfer to payee NAME via NEFT"
@@ -62,6 +62,10 @@ const Alerts = (() => {
     // SBI Card e-mandate: "Transaction of Rs.130.00 at GOOGLEPLAY against E-mandate … debited to your SBI Credit Card ending 9926 on 24-09-26."
     { re: /Transaction of Rs\.?\s?([\d,]+(?:\.\d+)?) at ([^\n]{2,60}?) against E-?mandate[\s\S]{0,160}?(?:debited|processed)[\s\S]{0,60}?ending (\d{4}) on (\d{2}-\d{2}-\d{2,4})/i,
       f: m => ({ amt: -num(m[1]), acct: 'SBI Card ' + m[3], date: day(m[4]), ref: '', desc: `POS ${clean(m[2])} · autopay`, card: true, tags: 'subscription' }) },
+    // SBI Card e-mandate, newer wording (from Sep 2026): "Recurring E-mandate … successfully processed on your SBI Credit Card XX ending with 9926 …
+    // Amount: Rs.12,493.75 Merchant: GOOGLEPLAY … Trxn. Ref. No.: 101700001926 Date: 17-Oct-2026"
+    { re: /E-?mandate[\s\S]{0,120}?successfully processed on your (SBI) Credit Card[\s\S]{0,20}?ending(?: with)? (\d{4})[\s\S]{0,120}?Amount:\s*Rs\.?\s?([\d,]+(?:\.\d+)?)\s*Merchant:\s*([^\n]{2,40}?)\s+SiHub[\s\S]{0,80}?Ref\.? No\.?:?\s*(\d+)?[\s\S]{0,20}?Date:\s*(\d{1,2}-[A-Za-z]{3}-\d{4})/i,
+      f: m => ({ amt: -num(m[3]), acct: 'SBI Card ' + m[2], date: day(m[6]), ref: m[5] || '', desc: `POS ${clean(m[4])} · autopay`, card: true, tags: 'subscription' }) },
     // Generic card spend (ICICI/Axis/Kotak style): "INR 1,234.00 spent on/using … Card XX1234 at MERCHANT on 12-Nov-26"
     { re: /(?:INR|Rs\.?)\s?([\d,]+(?:\.\d+)?) (?:was )?spent (?:on|using) (?:your )?([A-Za-z]+) (?:Bank )?Credit Card (?:ending |no\.? )?[X*x]*(\d{4}) at ([^\n]{2,60}?) on (\d{1,2}[-\/ ][\w]{2,3}[-\/ ]\d{2,4})/i,
       f: m => ({ amt: -num(m[1]), acct: `${m[2]} Card ${m[3]}`, date: day(m[5]), ref: '', desc: `POS ${clean(m[4])}`, card: true }) },

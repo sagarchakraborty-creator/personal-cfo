@@ -459,6 +459,10 @@ const addDays = (d, n) => new Date((dayN(d) + n) * 864e5).toISOString().slice(0,
 // Statements added on this phone: { files: [{id, name, acct, kind, from, to, added}], rows: [{f, d, amt, desc}] }
 let STMT = { files: [], rows: [] };
 try { const v = JSON.parse(localStorage.getItem('cfoStmt') || 'null'); if (v && Array.isArray(v.files)) STMT = v; } catch {}
+// Statements read on the computer arrive inside the encrypted data file (d.stmt), same shape; one added on this phone for the same card and dates wins.
+let SHST = { files: [], rows: [] };
+const sameSt = (a, b) => a.id === b.id || (a.acct === b.acct && a.from === b.from && a.to === b.to);
+const stAll = () => { const fs = SHST.files.filter(f => !STMT.files.some(x => sameSt(x, f))); return { files: [...STMT.files, ...fs.map(f => ({ ...f, shared: true }))], rows: [...STMT.rows, ...SHST.rows.filter(r => fs.some(f => f.id === r.f))] }; };
 let CHK = {};
 function build(mails) {
   const out = [], seen = new Set(), bs = new Map();
@@ -478,9 +482,10 @@ function build(mails) {
   // only lines the alerts missed are added.
   const idx = new Map(); for (const t of out) { const k = t.acct + '|' + Math.round(t.amt); (idx.get(k) || idx.set(k, []).get(k)).push(t); }
   const pay = (DEF.pay || []);
-  for (const f of STMT.files) {
+  const SA = stAll();
+  for (const f of SA.files) {
     const card = f.kind === 'card';
-    for (const r of STMT.rows) { if (r.f !== f.id || !inRange(r.d)) continue;
+    for (const r of SA.rows) { if (r.f !== f.id || !inRange(r.d)) continue;
       const hit = (idx.get(f.acct + '|' + Math.round(r.amt)) || []).find(t => !t.stmt && Math.abs(t.amt - r.amt) < 1 && Math.abs(dayN(t.d) - dayN(r.d)) <= 1);
       if (hit) { hit.stmt = true; CHK.matched++; continue; }
       const who = Cat.merchant(r.desc) || r.desc.slice(0, 40);
@@ -1270,8 +1275,9 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-strm
   const f = STMT.files.find(x => x.id === b.dataset.strm); if (!f || !confirm(`Remove ${f.name}? Its lines leave the app; the file on your phone is not touched.`)) return;
   STMT = { files: STMT.files.filter(x => x !== f), rows: STMT.rows.filter(r => r.f !== f.id) }; localStorage.setItem('cfoStmt', JSON.stringify(STMT)); rebuild(); });
 function dataTab() {
-  $('#stList').innerHTML = STMT.files.length ? `<h3 style="margin:16px 0 4px">Added on this phone</h3><div class="flow">` + STMT.files.map(f => { const R = f.rec || {}, st = R.ok ? '<span class="okt">✓ Reconciles</span>' : R.diff != null ? `<span class="bad">! Off by ${inr(R.diff, 2)}</span>` : '<span class="bad">! Not reconciled</span>';
-    return `<details class="fl stf"><summary><span>${esc(f.name)}<span class="tag">${esc(f.acct)} · ${dt(f.from)} to ${dt(f.to)} · ${st}</span></span><button class="chip" data-strm="${f.id}">Remove</button></summary>${f.rec ? recHtml(f.rec, f.kind === 'card') : ''}</details>`; }).join('') + '</div>' : '';
+  const SF = stAll().files;
+  $('#stList').innerHTML = SF.length ? `<h3 style="margin:16px 0 4px">Statements in the app</h3><div class="flow">` + SF.map(f => { const R = f.rec || {}, st = R.ok ? '<span class="okt">✓ Reconciles</span>' : R.diff != null ? `<span class="bad">! Off by ${inr(R.diff, 2)}</span>` : '<span class="bad">! Not reconciled</span>';
+    return `<details class="fl stf"><summary><span>${esc(f.name)}<span class="tag">${esc(f.acct)} · ${dt(f.from)} to ${dt(f.to)} · ${st}${f.shared ? ' · from the computer' : ''}</span></span>${f.shared ? '' : `<button class="chip" data-strm="${f.id}">Remove</button>`}</summary>${f.rec ? recHtml(f.rec, f.kind === 'card') : ''}</details>`; }).join('') + '</div>' : '';
   // Same account, day, amount and place more than once: usually real (two teas), listed so they can be checked.
   const g = {}; for (const t of all) if (!t.bill) { const k = t.acct + '|' + t.d + '|' + t.amt + '|' + keyOf(t.who); (g[k] ||= []).push(t); }
   const rep = Object.values(g).filter(l => l.length > 1).sort((a, b) => Math.abs(b[0].amt) - Math.abs(a[0].amt));
@@ -1282,13 +1288,13 @@ function dataTab() {
     ${ok(true, `Card bill payments from the bank (<b>${cb.length}</b>, ${inr(sum(cb))}) are left out of spending, because the card purchases are counted instead.`)}
     ${ok(true, `Cards without purchase alerts count their monthly bill total once${CHK.billsReplaced.length ? `; <b>${CHK.billsReplaced.length}</b> bill total(s) replaced by statement detail` : ''}.`)}
     ${ok(true, `Salary: ${CHK.salM.size ? `<b>${CHK.salM.size}</b> month(s) from statements, the rest from payslips, never both.` : 'from payslips (no statement added yet).'}`)}
-    ${STMT.files.length ? ok(true, `Statements: <b>${CHK.matched}</b> lines were already alerts and were kept once; <b>${CHK.added}</b> new lines added.`) : ''}
+    ${stAll().files.length ? ok(true, `Statements: <b>${CHK.matched}</b> lines were already alerts and were kept once; <b>${CHK.added}</b> new lines added.`) : ''}
     ${self.length ? ok(true, `Moves between your own accounts (${self.length}) are not counted as spending or income.`) : ''}
     ${ok(!rep.length, rep.length ? `<b>${rep.length}</b> possible repeats: same account, day, amount and place. Usually real (two purchases), but worth a look:` : 'No repeats found.')}</ul>`
     + (rep.length ? `<div class="flow">${rep.slice(0, 15).map(l => `<button class="fl" data-go="entries" data-who="${esc(l[0].who)}"><span>${esc(l[0].who)}<span class="tag">${dt(l[0].d)} · ${esc(l[0].acct)} · ${l.length} times</span></span><b class="num">${inr(l[0].amt)}</b></button>`).join('')}</div>` : '');
 }
 function show(d) {
-  at = d.at; rawMails = d.mails || []; DEF = d.plan || {}; PPLC = new Set(fixedList().filter(f => f.ppl).map(fixCat)); FIXC = new Set(fixedList().map(fixCat)); all = build(rawMails);
+  at = d.at; rawMails = d.mails || []; DEF = d.plan || {}; SHST = d.stmt && Array.isArray(d.stmt.files) ? d.stmt : { files: [], rows: [] }; PPLC = new Set(fixedList().filter(f => f.ppl).map(fixCat)); FIXC = new Set(fixedList().map(fixCat)); all = build(rawMails);
   setMonths();
   if (!show.done) { S.m = curM() && months.includes(curM()) ? curM() : months.at(-1) || ''; show.done = true; } // open on this month
   $('#lock').hidden = true; document.body.classList.remove('locked');
