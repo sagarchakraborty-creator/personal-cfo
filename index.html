@@ -303,7 +303,10 @@ const FIX = [[/anthropic|claude/i, 'Claude'],
   [/fastag|toll|park\s?\+|parkplus|parking|fuel|petro|petrol|diesel|hpcl|bpcl|indian ?oil|iocl|nayara|shell india|service station|filling station|car ?wash|car ?care|car ?service|gomechanic|carnation|tyre|puncture|spinny|cars24|maruti|nexa|hyundai|tata motors|mahindra|kia motors|toyota|honda cars|car insurance|motor insurance/i, 'Car'],
   [/rapido|roppen|cityflo|uber|ola |metro|flexiride/i, 'Transport & fuel'],
   [/district|dining|zomato|eternal|swiggy|chaayo|cafe|sweets|bikaner|foods? and bev|dhaba|taco|domino|pizza|mcdonald|barbeque/i, 'Food & dining'],
-  [/blink|zepto|grofers|country ?delight|hypermarket|fresh/i, 'Groceries'], [/google ?play|netflix|hotstar|notion|airtel|jio|power corp|uppcl|rentomojo/i, 'Bills & utilities'],
+  [/blink|zepto|grofers|country ?delight|hypermarket|fresh/i, 'Groceries'], // Subscriptions & recharges: phone/internet recharges and streaming or app subscriptions, grouped in one place.
+  // (?<![@.]) skips UPI handles such as name@airtel or name@jio, which are just the payer's bank, not a recharge.
+  [/(?<![@.\w])(?:jio\b(?!\s?mart)|jiohotstar|reliance jio|airtel|vodafone|vi prepaid|vi postpaid|bsnl|act fibernet|excitel|netflix|hotstar|prime video|amazon prime|spotify|youtube|google ?play|apple\.com|itunes|zee5|sonyliv|sony liv|jiocinema|notion|linkedin|audible|kindle|chatgpt|openai)/i, 'Subscriptions & recharges'],
+  [/power corp|uppcl|dhbvn|bses|electricity|rentomojo/i, 'Bills & utilities'],
   [/pharma|hospital|clinic|veterinary|pets|diabetes|medic/i, 'Health'], [/nobroker|apartment|owners assoc/i, 'Rent & housing'], [/gym|fitness/i, 'Health'],
   [/pvr|inox|cinepolis|wasteland/i, 'Entertainment'], [/myntra|flipkart|amazon|shoppers|lifestyle|relaxo|zeba/i, 'Shopping'], [/cred\.club|cred club|sbicardp|sbi cards and payment/i, 'Credit card bill']];
 let all = [], months = [], fullM = [], bills = [], at = '';
@@ -342,8 +345,7 @@ function build(mails) {
     let cat = Cat.guess(r.desc, r.amt, r.tags);
     const s = r.desc + ' ' + who;
     for (const [re, c] of FIX) if (re.test(s)) { cat = r.amt > 0 && Cat.KIND[c] === 'exp' ? 'Refunds & cashback' : c; break; }
-    if (/^IMPS|^NEFT/.test(r.desc) && r.amt < 0) cat = 'Family & people';
-    // A payment that matches a fixed item's search text goes to that item's category (Wife, Papa, Claude…).
+    if (/^IMPS|^NEFT/.test(r.desc) && r.amt < 0) cat = 'Family & people';    // A payment that matches a fixed item's search text goes to that item's category (Wife, Papa, Claude…).
     if (r.amt < 0) for (const f of fixedList()) { const k = keyOf(f.match); if (k && keyOf(who + ' ' + acct).includes(k)) { cat = fixCat(f); break; } }
     if (cat === 'Others' && /^UPI\/DR/.test(r.desc) && (/@(ybl|ibl|axl|ok\w+|pt\w+|fam|airtel|nyes|ikwik|paytm)$/i.test(r.desc) || /paytmqr|\/q\d/.test(r.desc))) cat = 'Family & people';
     const oid = `${r.date}|${r.amt}|${keyOf(who)}`, auto = cat, ov = RULES.one[oid] || RULES.who[keyOf(who)];
@@ -606,7 +608,7 @@ function rebuild() { PPLC = new Set(fixedList().filter(f => f.ppl).map(fixCat));
 function openEdit(who, t) {
   const k = keyOf(who), same = all.filter(x => x.oid && keyOf(x.who) === k), cur = (t || same[0])?.cat || '';
   edit = { who, k, t };
-  const names = [...new Set([...Cat.names, 'Family & people', 'EMI & loans', 'Claude', 'Car', ...fixedList().map(fixCat), ...all.map(x => x.cat), ...Object.values(RULES.who)])].filter(c => c && c !== 'Card spends (bill only)').sort();
+  const names = [...new Set([...Cat.names, 'Family & people', 'EMI & loans', 'Claude', 'Car', 'Subscriptions & recharges', ...fixedList().map(fixCat), ...all.map(x => x.cat), ...Object.values(RULES.who)])].filter(c => c && c !== 'Card spends (bill only)').sort();
   $('#catSel').innerHTML = names.map(c => `<option${c === cur ? ' selected' : ''}>${esc(c)}</option>`).join('');
   $('#catNew').value = '';
   $('#catWhat').textContent = `${who} · ${same.length} ${same.length === 1 ? 'payment' : 'payments'} · now “${cur}”`;
