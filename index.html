@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Personal CFO</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#141210">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Personal CFO">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm money ledger, newspaper-desk clear: finding first, then you dig.
+   IDEA: a bank passbook you can drill into: tap a month, a category, a place, and every page narrows to it.
+   PICTURE: the month-by-month chart, stacked into everyday / sent to people / EMIs, each bar a door into that month.
+   COLOUR and TYPE: stone ground, black ink, brick accent, clay second; white panels; Schibsted Grotesk.
+   LAYOUT: headline + 4 tappable figures, a sticky trail, chart, then categories | places, then the entries. */
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--ink:light-dark(#141210,#f1ede7);--mut:light-dark(#6b655d,#a39b90);
+--panel:light-dark(#fff,#211e1b);--line:light-dark(#d9d4cc,#36312c);--acc:#c8371e;--acc2:light-dark(#f3d9d2,#4a2219);--clay:light-dark(#d9a27a,#9a6a4a);--good:light-dark(#1f6b45,#6fcf97)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,4vw,44px) max(5vw,16px) 0;max-width:1240px;margin:0 auto}
+h1{font-size:clamp(28px,4.6vw,46px);line-height:1.06;letter-spacing:-.02em;margin:0 0 8px;text-wrap:balance;font-weight:700}
+h2{font-size:20px;margin:0 0 10px}
+.sub{color:var(--mut);margin:0;font-size:15px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);margin-top:20px}
+.kpi{background:var(--panel);padding:12px 14px;border:0;text-align:left;font:inherit;color:inherit;cursor:pointer;min-height:44px;position:relative}
+.kpi b{display:block;font-size:clamp(21px,2.8vw,28px);line-height:1.1;white-space:nowrap}.kpi span{color:var(--mut);font-size:14px;display:block}
+.kpi i{font-style:normal;font-size:13px;color:var(--mut)}.kpi .sw{position:absolute;top:12px;right:12px;width:10px;height:10px}
+.kpi.on{outline:2px solid var(--ink);outline-offset:-2px;z-index:1}.kpi:hover{background:var(--acc2)}
+.trail{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);margin-top:16px}
+.trail .in{max-width:1240px;margin:0 auto;padding:8px max(5vw,16px);display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.crumb{min-height:36px;font-size:14px;padding:0 10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;font:inherit}
+.crumb.f{background:var(--ink);color:var(--bg);border-color:var(--ink)}.crumb.f::after{content:" ×";opacity:.7}
+.trail .hint{color:var(--mut);font-size:14px}
+.tabs{max-width:1240px;margin:0 auto;padding:0 max(5vw,16px);display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line)}
+.tabs button{flex:0 0 auto;border:0;background:none;white-space:nowrap;padding:0 12px;min-height:46px;font-size:15px;color:var(--mut);box-shadow:inset 0 -3px transparent}
+.tabs button[aria-selected=true]{color:var(--ink);font-weight:700;box-shadow:inset 0 -3px var(--acc)}.tabs button:hover{color:var(--ink)}
+.two.wide{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+.brief{margin:16px 0 0;padding:12px 16px 12px 32px;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--acc);font-size:15px}.brief li{margin:2px 0}.brief b{white-space:nowrap}
+.notes{list-style:none;margin:0;padding:0}.notes li{border-bottom:1px solid var(--line)}.notes li:last-child{border:0}
+.notes button{display:block;width:100%;text-align:left;border:0;background:none;padding:10px 4px;font-size:15px;line-height:1.45}.notes button:hover{background:var(--acc2)}
+.notes b{white-space:nowrap}.hint2{margin:-6px 0 10px}
+tr.click{cursor:pointer}tr.click:hover td{background:var(--acc2)}tr.on td{background:var(--acc2)}
+.pill{display:inline-block;font-size:12px;padding:0 6px;border:1px solid var(--line);color:var(--mut);margin-left:4px;white-space:nowrap}
+.panel{background:var(--panel);border:1px solid var(--line);padding:18px;margin-top:16px}
+.fig{position:relative;min-height:280px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig svg text{paint-order:stroke;stroke:var(--panel);stroke-width:4px}
+.fig rect.hit{fill:transparent;cursor:pointer}.fig rect.hit:hover{fill:var(--acc2);opacity:.5}
+.key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px;color:var(--mut);margin-top:8px}.key b{display:inline-block;width:10px;height:10px;margin-right:6px;vertical-align:0}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}.two>.panel{margin-top:16px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;padding:8px 6px;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;font:inherit;text-align:left;width:100%;cursor:pointer}
+.row:hover{background:var(--acc2)}.row.on{background:var(--acc2);box-shadow:inset 3px 0 var(--acc)}
+.row .bar{grid-column:1/-1;height:6px;background:var(--line);display:flex}.row .bar i{display:block;height:100%;background:var(--acc)}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.tag{font-size:13px;color:var(--mut)}.dl{display:block}.up{color:var(--acc)}.dn{color:var(--good)}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:12px;margin:4px 0 0}
+.facts div{border-top:2px solid var(--ink);padding-top:6px}.facts b{display:block;font-size:20px;white-space:nowrap}.facts span{font-size:13px;color:var(--mut)}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.catbtn{min-height:36px;font-size:13px;padding:0 8px;border:1px dashed var(--line);background:none;color:var(--mut);text-align:left}
+.catbtn:hover{border-color:var(--acc);color:var(--ink)}.catbtn.ed{border-style:solid;border-color:var(--acc);color:var(--ink)}.catbtn.big{font-size:15px;min-height:44px}
+.dhead{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin-bottom:6px}.dhead h2{margin:0}
+.field{display:block;font-size:14px;color:var(--mut);margin:12px 0 4px}#catDlg select,#catDlg input[type=text]{width:100%}
+.radio{display:flex;gap:8px;align-items:center;min-height:40px;font-size:15px}.radio input{flex:0 0 auto;min-height:0;width:18px;height:18px;margin:0}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}.btns .pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+input,select,button{font:inherit;font-size:16px;min-height:44px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 12px}
+input{flex:1 1 220px}button{cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{min-height:36px;font-size:14px;padding:0 10px}.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.scroll{overflow-x:auto}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.card{border:1px solid var(--line);padding:0;background:var(--panel)}.card.on{outline:2px solid var(--ink);outline-offset:-2px}
+.card .hd{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:var(--acc2);padding:12px 14px;min-height:44px}
+.card .hd b{display:block;font-size:24px;line-height:1.15;white-space:nowrap}.card .hd span{font-size:14px;color:var(--mut)}
+.card table{font-size:14px}.card td,.card th{padding:6px 14px}
+table{width:100%;border-collapse:collapse;font-size:15px}th{text-align:left;color:var(--mut);font-weight:500;font-size:13px;border-bottom:2px solid var(--ink);padding:6px 8px}
+td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}td.num{text-align:right}.in{color:var(--good)}
+td a{color:inherit;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px;cursor:pointer}
+.more{margin-top:10px;width:100%}.note{font-size:13px;color:var(--mut);margin:12px 0 0}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:15px;margin-bottom:10px}.brand img{width:40px;height:40px;display:block}
+.update{display:flex;gap:12px;align-items:center;justify-content:space-between;background:var(--ink);color:var(--bg);padding:8px 8px 8px 14px;margin-top:12px}.update[hidden]{display:none}
+.lock{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--acc);padding:18px;margin-top:20px}.lock[hidden]{display:none}.lock .tools{margin-top:12px}
+body.locked .kpis,body.locked .trail,body.locked #detail,body.locked .tab,body.locked footer{display:none!important}
+.leadrow{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}.leadrow .sub{flex:1 1 320px}
+.phone{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:500}
+dialog{border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:20px;max-width:min(640px,calc(100vw - 32px));width:100%}
+dialog::backdrop{background:rgb(0 0 0/.45)}dialog p{margin:0 0 10px}dialog a{color:var(--acc);overflow-wrap:anywhere}
+.phonegrid{display:grid;grid-template-columns:200px minmax(0,1fr);gap:20px;align-items:start}
+.qr{width:200px;height:200px;background:#fff;padding:10px}.qr svg{width:100%;height:100%;display:block}
+@media(max-width:520px){.phonegrid{grid-template-columns:minmax(0,1fr)}.qr{margin:0 auto}}
+footer{max-width:1240px;margin:0 auto;padding:12px max(5vw,16px) 40px}
+@media(max-width:760px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.two,.two.wide{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:2px 0}.stack td::before{content:attr(data-l);color:var(--mut)}}
+</style>
+</head>
+<body>
+<section class="band">
+  <div class="brand"><img src="icons/icon-192.png" alt="" width="40" height="40"><span>Personal CFO</span></div>
+  <h1 id="head">Personal CFO</h1>
+  <div class="leadrow"><p class="sub" id="lead">Loading your bank and card alerts…</p><button id="phoneBtn" class="phone" hidden>Install app</button></div>
+  <div class="update" id="upd" hidden><span>New version ready.</span><button id="updBtn">Refresh</button></div>
+  <dialog id="phoneDlg" aria-labelledby="phoneH">
+    <h2 id="phoneH">Install Personal CFO</h2>
+    <p><b>Android (Chrome):</b> ⋮ menu → <b>Install app</b> (or Add to Home screen).</p>
+    <p><b>iPhone (Safari):</b> Share → <b>Add to Home Screen</b>.</p>
+    <p class="tag">It then opens like an app, works offline, and picks up new figures each time it opens (updated 9 am, 1 pm and 5 pm).</p>
+    <form method="dialog"><button class="more">Close</button></form>
+  </dialog>
+  <section class="lock" id="lock" hidden>
+    <h2>Unlock your figures</h2>
+    <p class="sub">Your figures are stored encrypted. Enter your key once on this phone; it stays saved here.</p>
+    <div class="tools"><input id="keyIn" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="xxxxx-xxxxx-xxxxx-xxxxx" aria-label="Key"><button id="keyBtn" class="phone">Unlock</button></div>
+    <p class="note" id="keyMsg"></p>
+  </section>
+  <dialog id="catDlg" aria-labelledby="editH">
+    <h2 id="editH">Change category</h2>
+    <p id="catWhat" class="sub"></p>
+    <label class="field" for="catSel">New category</label>
+    <select id="catSel"></select>
+    <label class="field" for="catNew">Or type a new one</label>
+    <input id="catNew" type="text" placeholder="e.g. Maid & cook" autocomplete="off">
+    <div id="catScope">
+      <label class="field">Apply to</label>
+      <label class="radio"><input type="radio" name="scope" value="all" checked> <span id="catAll"></span></label>
+      <label class="radio"><input type="radio" name="scope" value="one"> <span id="catOne"></span></label>
+    </div>
+    <div class="btns"><button class="pri" id="catSave">Save</button><button id="catReset">Back to automatic</button><button id="catCancel">Cancel</button></div>
+    <p class="note" id="catNote"></p>
+  </dialog>
+  <div class="kpis" id="kpis"></div>
+</section>
+<nav class="trail" aria-label="Sections and filters">
+  <div class="tabs" role="tablist" id="tabs">
+    <button role="tab" data-tab="overview">Overview</button><button role="tab" data-tab="spending">Spending</button><button role="tab" data-tab="months">Months</button>
+    <button role="tab" data-tab="cards">Credit cards</button><button role="tab" data-tab="emis">EMIs &amp; people</button><button role="tab" data-tab="regular">Regular payments</button><button role="tab" data-tab="entries">All entries</button>
+  </div>
+  <div class="in" id="trail"></div>
+</nav>
+<section class="band" style="padding-top:0">
+  <div class="panel" id="detail" hidden></div>
+
+  <div class="tab" id="t-overview">
+    <ul class="brief" id="brief"></ul>
+    <div>
+      <div class="panel"><h2 id="chartH">By month</h2><div class="fig" id="fig"><svg id="chart" role="img" aria-label="Money out by month; tap a month to open it"></svg></div><div class="key" id="key"></div></div>
+    </div>
+    <div class="panel"><h2>Biggest categories</h2><div id="topcats"></div><button class="more" data-tab="spending">See every category and place</button></div>
+  </div>
+
+  <div class="tab" id="t-spending" hidden>
+    <div class="panel"><h2>Show spending from</h2><div class="chips accs"></div><div class="key"><span><b style="background:var(--acc)"></b>Bank account</span><span><b style="background:var(--clay)"></b>Credit cards</span></div></div>
+    <div class="two">
+      <div class="panel"><h2 id="catH">Where it went</h2><p class="tag hint2">Tap a category to see its places.</p><div id="cats"></div></div>
+      <div class="panel"><h2 id="merH">Top places</h2><p class="tag hint2">Tap a place for its full history.</p><div id="merch"></div><button class="more" id="merMore" hidden></button></div>
+    </div>
+  </div>
+
+  <div class="tab" id="t-months" hidden>
+    <div class="panel"><h2>Month by month</h2><p class="tag hint2">Tap a month to open it. "vs usual" compares with a typical full month.</p>
+      <div class="scroll"><table class="stack" id="mtab"></table></div></div>
+  </div>
+
+  <div class="tab" id="t-cards" hidden>
+    <div class="panel"><h2>Credit cards</h2><p class="tag hint2">Monthly bills from CRED emails (sent since May). Cards with spend alerts are itemised; for the others the bill is the spend. Tap a card to see only its entries.</p><div class="cards" id="cards"></div></div>
+  </div>
+
+  <div class="tab" id="t-emis" hidden>
+    <div class="two">
+      <div class="panel"><h2>Loans &amp; EMIs</h2><p class="tag hint2">Automatic loan debits (NACH) seen in your bank alerts.</p><div class="scroll"><table class="stack" id="emitab"></table></div></div>
+      <div class="panel"><h2>Money sent to people</h2><p class="tag hint2">Transfers and UPI payments to people, not shops.</p><div class="scroll"><table class="stack" id="ppltab"></table></div><button class="more" id="pplMore" hidden></button></div>
+    </div>
+  </div>
+
+  <div class="tab" id="t-regular" hidden>
+    <div class="panel"><h2 id="regH">Regular payments</h2><p class="tag hint2">Places you paid in at least 3 different months: subscriptions, bills, help at home, daily shops.</p>
+      <div class="scroll"><table class="stack" id="regtab"></table></div></div>
+  </div>
+
+  <div class="tab" id="t-entries" hidden>
+  <div class="panel">
+    <h2>All entries</h2>
+    <div class="tools"><input id="q" type="search" placeholder="Search a name, amount or category" aria-label="Search entries"></div>
+    <div class="chips accs"></div>
+    <p class="tag" id="cnt" style="margin:10px 0 4px"></p>
+    <div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Where</th><th>Category</th><th>Account</th><th class="num">Amount</th></tr></thead><tbody id="tb"></tbody></table></div>
+    <button class="more" id="more" hidden>Show more</button>
+  </div>
+  </div>
+</section>
+<footer><p class="note" id="foot">Read from alert emails only. Salary and other credits the bank does not email are not here. Updated at 9 am, 1 pm and 5 pm from Gmail. Stored encrypted; only phones with your key can read it.</p></footer>
+<script src="alerts.js"></script>
+<script src="cat.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const inr = (n, d = 0) => '₹' + Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: d, minimumFractionDigits: d });
+const short = n => { n = Math.abs(n); return n >= 1e5 ? (n / 1e5).toFixed(n >= 1e6 ? 0 : 1) + 'L' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(Math.round(n)); };
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const YEAR = '2026';
+const GROUPS = { day: ['Everyday spending', 'var(--acc)'], ppl: ['Sent to people', 'var(--clay)'], emi: ['Loan EMIs', 'var(--ink)'] };
+const grp = t => t.cat === 'EMI & loans' ? 'emi' : t.cat === 'Family & people' ? 'ppl' : 'day';
+// Fixes on top of the shared rules, for names that show up in these alerts.
+const FIX = [[/fastag/i, 'Transport & fuel'], [/rapido|roppen|cityflo|uber|ola |metro|flexiride|parking|fuel|petro|service station/i, 'Transport & fuel'],
+  [/district|dining|zomato|eternal|swiggy|chaayo|cafe|sweets|bikaner|foods? and bev|dhaba|taco|domino|pizza|mcdonald|barbeque/i, 'Food & dining'],
+  [/blink|zepto|grofers|country ?delight|hypermarket|fresh/i, 'Groceries'], [/google ?play|netflix|hotstar|anthropic|notion|airtel|jio|power corp|uppcl|rentomojo/i, 'Bills & utilities'],
+  [/pharma|hospital|clinic|veterinary|pets|diabetes|medic/i, 'Health'], [/nobroker|apartment|owners assoc/i, 'Rent & housing'], [/gym|fitness/i, 'Health'],
+  [/pvr|inox|cinepolis|wasteland/i, 'Entertainment'], [/myntra|flipkart|amazon|shoppers|lifestyle|relaxo|zeba/i, 'Shopping'], [/cred\.club|cred club|sbicardp|sbi cards and payment/i, 'Credit card bill']];
+let all = [], months = [], fullM = [], bills = [], at = '';
+// Your own category changes: who = every payment to a place (matched on its name without spaces or punctuation),
+// one = a single payment. Kept in the page's private store on claude.ai (and this device), so updates keep them.
+const keyOf = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+let RULES = { who: {}, one: {} }, rawMails = [], dbDoc = null;
+try { const v = JSON.parse(localStorage.getItem('cfoRules') || 'null'); if (v && v.who) RULES = { who: v.who, one: v.one || {} }; } catch {}
+// Cards to leave out (SBI ••38 is a corporate card, not personal spending).
+const SKIP_CARDS = ['SBI Card ••38'];
+const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+// CRED 'new bill' mails: card, total due and bill date. Used for cards that send no spend alerts.
+function parseBill(t) {
+  const x = String(t || '').replace(/\s*\n\s*/g, ' | ');
+  const m = x.match(/bill for \w+ \| has been generated \| ([^|]+?) \| •+ ?(?:XX)?(\w+) \|.*?total amount due \| ₹([\d,]+(?:\.\d+)?)/i); if (!m) return null;
+  const g = x.match(/bill generated on \| (\w{3})\w* (\d{1,2}), (\d{4})/i), due = x.match(/due date \| (\w+ \d{1,2}, \d{4})/i);
+  const d = g ? `${g[3]}-${String(MONTHS[g[1].toLowerCase()]).padStart(2, '0')}-${g[2].padStart(2, '0')}` : '';
+  const bank = /hdfc/i.test(m[1]) ? 'HDFC Bank' : m[1].trim();
+  return { d, bank, last: m[2], amt: +m[3].replace(/,/g, ''), due: due ? due[1] : '', acct: `${bank === 'SBI' ? 'SBI Card' : bank + ' card'} ••${m[2]}` };
+}
+const S = { m: '', g: '', c: '', w: '', a: '', q: '', tab: 'overview' };
+let shown = 100, merAll = false;
+
+function build(mails) {
+  const out = [], seen = new Set(), bs = new Map();
+  for (const m of mails) {
+    const b = parseBill(m.text); if (b) { if (b.d.startsWith(YEAR) && !SKIP_CARDS.includes(b.acct)) bs.set(b.acct + b.d, b); continue; }
+    const r = Alerts.parse(m); if (!r || !r.date.startsWith(YEAR)) continue;
+    const k = r.ref ? r.acctHint + r.ref : ''; if (k) { if (seen.has(k)) continue; seen.add(k); }
+    const acct = /debit card/i.test(r.acctHint) ? r.acctHint.replace(/ debit card \d+/i, ' 2416') : r.acctHint;
+    const who = r.m || Cat.merchant(r.desc);
+    let cat = Cat.guess(r.desc, r.amt, r.tags);
+    const s = r.desc + ' ' + who;
+    for (const [re, c] of FIX) if (re.test(s)) { cat = r.amt > 0 && Cat.KIND[c] === 'exp' ? 'Refunds & cashback' : c; break; }
+    if (/^IMPS|^NEFT/.test(r.desc) && r.amt < 0) cat = 'Family & people';
+    if (cat === 'Others' && /^UPI\/DR/.test(r.desc) && (/@(ybl|ibl|axl|ok\w+|pt\w+|fam|airtel|nyes|ikwik|paytm)$/i.test(r.desc) || /paytmqr|\/q\d/.test(r.desc))) cat = 'Family & people';
+    const oid = `${r.date}|${r.amt}|${keyOf(who)}`, auto = cat, ov = RULES.one[oid] || RULES.who[keyOf(who)];
+    if (ov) cat = ov;
+    out.push({ d: r.date, amt: r.amt, who, cat, auto, oid, edited: !!ov, acct: acct.replace(/(\d{4})$/, '••$1'), kind: Cat.KIND[cat] || (r.amt < 0 ? 'exp' : 'inc') });
+  }
+  bills = [...bs.values()].sort((a, b) => a.d < b.d ? -1 : 1);
+  const itemised = new Set(out.map(t => t.acct));
+  for (const b of bills) { b.items = itemised.has(b.acct);
+    if (!b.items) out.push({ d: b.d, amt: -b.amt, who: `${b.acct} bill`, cat: 'Card spends (bill only)', acct: b.acct, kind: 'exp', bill: true }); }
+  return out.sort((a, b) => a.d < b.d ? 1 : -1);
+}
+
+// Entries that pass the current drill-down, ignoring the levels named in skip.
+const pick = (skip = '') => all.filter(t => (skip.includes('a') || !S.a || t.acct === S.a) && (skip.includes('m') || !S.m || t.d.slice(5, 7) === S.m)
+  && (skip.includes('g') || !S.g || (t.kind === 'exp' && t.amt < 0 && grp(t) === S.g)) && (skip.includes('c') || !S.c || t.cat === S.c) && (skip.includes('w') || !S.w || t.who === S.w));
+const outOf = L => L.filter(t => t.kind === 'exp' && t.amt < 0);
+const sum = L => L.reduce((s, t) => s + Math.abs(t.amt), 0);
+const perMonth = L => fullM.length ? sum(L.filter(t => fullM.includes(t.d.slice(5, 7)))) / fullM.length : sum(L);
+const mName = m => FULL[+m - 1];
+const set = (k, v) => { S[k] = S[k] === v ? '' : v; if (k === 'g') { S.c = ''; S.w = ''; } if (k === 'c') S.w = ''; shown = 100; merAll = false; render(); };
+
+function render() {
+  const base = outOf(pick('mgcw')), dayAll = base.filter(t => grp(t) === 'day');
+  $('#head').textContent = `${YEAR}: about ${inr(perMonth(dayAll))} a month on everyday spending`;
+  $('#lead').textContent = `${all.length} entries from your HDFC and SBI Card alert emails, ${months.length ? MON[+months[0] - 1] : ''}–${months.length ? MON[+months.at(-1) - 1] : ''} ${YEAR}. Updated ${at ? new Date(at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—'}. Tap anything to dig in.`;
+  const inM = L => S.m ? L.filter(t => t.d.slice(5, 7) === S.m) : L;
+  const k = Object.entries(GROUPS).map(([g, [label, col]]) => { const L = base.filter(t => grp(t) === g), v = sum(inM(L)), avg = perMonth(L);
+    return `<button class="kpi ${S.g === g ? 'on' : ''}" data-g="${g}" aria-pressed="${S.g === g}"><em class="sw" style="background:${col}"></em><b>${inr(v)}</b><span>${label}</span><i>${S.m ? `usual month ${inr(avg)}` : `about ${inr(avg)} a month`}</i></button>`; });
+  const inc = inM(pick('mgcw').filter(t => t.amt > 0 && t.kind !== 'xfer'));
+  k.push(`<div class="kpi" style="cursor:default"><b class="in">${inr(sum(inc))}</b><span>Money in (UPI credits)</span><i>${S.m ? mName(S.m) : 'whole year'}</i></div>`);
+  $('#kpis').innerHTML = k.join('');
+  tabs(); trail(); draw(); brief(); topcats(); detail(); cats(); merch(); monthsTab(); cards(); emis(); regular(); accts(); list();
+}
+
+function trail() {
+  const parts = [`<button class="crumb" data-reset="1">${YEAR}</button>`];
+  if (S.a) parts.push(`<button class="crumb f" data-k="a" data-v="${esc(S.a)}">${esc(S.a)}</button>`);
+  if (S.m) parts.push(`<button class="crumb f" data-k="m" data-v="${S.m}">${mName(S.m)}</button>`);
+  if (S.g) parts.push(`<button class="crumb f" data-k="g" data-v="${S.g}">${GROUPS[S.g][0]}</button>`);
+  if (S.c) parts.push(`<button class="crumb f" data-k="c" data-v="${esc(S.c)}">${esc(S.c)}</button>`);
+  if (S.w) parts.push(`<button class="crumb f" data-k="w" data-v="${esc(S.w)}">${esc(S.w)}</button>`);
+  if (parts.length === 1) parts.push('<span class="hint">Whole year. Tap a month, figure, category or place to narrow down.</span>');
+  else parts.push('<span class="hint">Tap a filter to remove it</span>');
+  $('#trail').innerHTML = parts.join('');
+}
+
+function draw() {
+  const s = $('#chart'); if (!all.length) return;
+  const W = s.clientWidth, H = s.clientHeight, pl = 6, pb = 26, pt = 22, small = W < 520;
+  if (W < 60 || H < 60) return;
+  const L = outOf(pick('m')), narrow = S.c || S.w;
+  const by = {}; for (const m of months) by[m] = { day: 0, ppl: 0, emi: 0, all: 0 };
+  for (const t of L) { const b = by[t.d.slice(5, 7)]; if (!b) continue; b[grp(t)] -= t.amt; b.all -= t.amt; }
+  const max = Math.max(1, ...months.map(m => by[m].all)), n = months.length || 1;
+  const step = (W - pl * 2) / n, bw = Math.min(48, step * 0.64), y = v => (H - pb) - (H - pb - pt) * v / max;
+  const avg = median(fullM.map(m => by[m].all));
+  let g = '';
+  months.forEach((m, i) => {
+    const b = by[m], x = pl + i * step + (step - bw) / 2, op = S.m && S.m !== m ? .3 : 1; let acc = 0;
+    for (const k of narrow ? ['all'] : ['day', 'ppl', 'emi']) { const v = b[k]; if (!v) continue;
+      g += `<rect x="${x}" y="${y(acc + v)}" width="${bw}" height="${y(acc) - y(acc + v)}" fill="${narrow ? 'var(--acc)' : GROUPS[k][1]}" opacity="${op}"/>`; acc += v; }
+    g += `<text x="${x + bw / 2}" y="${H - 8}" text-anchor="middle" font-size="13" fill="var(--${S.m === m ? 'ink' : 'mut'})" font-weight="${S.m === m ? 700 : 400}">${small ? MON[+m - 1][0] : MON[+m - 1]}</text>`;
+    if (b.all && (!small || S.m === m)) g += `<text x="${x + bw / 2}" y="${y(b.all) - 6}" text-anchor="middle" font-size="13" fill="var(--ink)" opacity="${op}">${short(b.all)}</text>`;
+    g += `<rect class="hit" data-m="${m}" x="${pl + i * step}" y="0" width="${step}" height="${H}"><title>${mName(m)}: ${inr(b.all)}</title></rect>`;
+  });
+  if (avg) g = `<line x1="0" x2="${W}" y1="${y(avg)}" y2="${y(avg)}" stroke="var(--mut)" stroke-dasharray="3 4"/><text x="${W - 4}" y="${y(avg) - 6}" text-anchor="end" font-size="13" fill="var(--mut)">usual ${short(avg)}</text>` + g;
+  s.innerHTML = `<line x1="0" x2="${W}" y1="${H - pb}" y2="${H - pb}" stroke="var(--line)"/>` + g;
+  const what = S.w || S.c || (S.g ? GROUPS[S.g][0] : 'Money out');
+  $('#chartH').textContent = `${what} by month`;
+  $('#key').innerHTML = narrow ? `<span><b style="background:var(--acc)"></b>${esc(what)}</span><span>Dashed line: usual month</span>`
+    : Object.values(GROUPS).map(([l, c]) => `<span><b style="background:${c}"></b>${l}</span>`).join('') + '<span>Card bills and own-account transfers left out, so nothing counts twice</span>';
+}
+
+function detail() {
+  const box = $('#detail');
+  if (!S.w && !S.c) { box.hidden = true; return; }
+  const L = outOf(pick()); box.hidden = false;
+  if (!L.length) { box.innerHTML = `<h2>${esc(S.w || S.c)}</h2><p class="tag">Nothing here for this filter.</p>`; return; }
+  const big = L.reduce((a, t) => Math.abs(t.amt) > Math.abs(a.amt) ? t : a), tot = sum(L), all12 = outOf(pick('m'));
+  const fmt = d => `${+d.slice(8)} ${MON[+d.slice(5, 7) - 1]}`;
+  const canEdit = S.w && L.some(t => t.oid);
+  box.innerHTML = `<div class="dhead"><h2>${esc(S.w || S.c)}${S.m ? ' in ' + mName(S.m) : ''}</h2>${canEdit ? `<button class="catbtn big" data-editwho="${esc(S.w)}">Category: ${esc(L[0].cat)} ✎ change</button>` : ''}</div><div class="facts">
+    <div><b>${inr(tot)}</b><span>total</span></div><div><b>${L.length}</b><span>${L.length === 1 ? 'payment' : 'payments'}</span></div>
+    <div><b>${inr(tot / L.length)}</b><span>average each</span></div><div><b>${inr(big.amt)}</b><span>largest, ${fmt(big.d)}</span></div>
+    <div><b>${S.m ? inr(perMonth(all12)) : fmt(L[0].d)}</b><span>${S.m ? 'usual month' : 'most recent'}</span></div></div>`;
+}
+
+function rows(list, key, sel, max, total) {
+  return list.map(([name, o]) => `<button class="row ${sel === name ? 'on' : ''}" data-${key}="${esc(name)}"><span>${esc(name)} <span class="tag">${o.n}× · ${Math.round(o.v / total * 100)}%</span>${o.d ? `<span class="tag dl ${o.d > 0 ? 'up' : 'dn'}">${o.d > 0 ? '▲' : '▼'} ${inr(o.d)} vs usual</span>` : ''}${!S.a && o.card ? `<span class="tag dl">Bank ${inr(o.v - o.card)} · Card ${inr(o.card)}</span>` : ''}</span><span class="num">${inr(o.v)}</span><span class="bar"><i style="width:${((o.v - (S.a ? 0 : o.card || 0)) / max * 100).toFixed(1)}%"></i>${!S.a && o.card ? `<i style="width:${(o.card / max * 100).toFixed(1)}%;background:var(--clay)"></i>` : ''}</span></button>`).join('');
+}
+function tally(L, key, withDelta) {
+  const o = {}; for (const t of L) { const k = t[key]; (o[k] ||= { v: 0, n: 0 }); o[k].v -= t.amt; o[k].n++; if (/card/i.test(t.acct)) o[k].card = (o[k].card || 0) - t.amt; }
+  if (withDelta) { const yr = outOf(pick('mcw')); for (const k in o) { const usual = perMonth(yr.filter(t => t[key] === k)); const d = o[k].v - usual; o[k].d = Math.abs(d) >= Math.max(500, usual * .2) ? d : 0; } }
+  return Object.entries(o).sort((a, b) => b[1].v - a[1].v);
+}
+function cats() {
+  const L = outOf(pick('cw')), cl = tally(L, 'cat', !!S.m), tot = sum(L) || 1;
+  $('#catH').textContent = `Where it went${S.m ? ' in ' + mName(S.m) : ''}`;
+  $('#cats').innerHTML = rows(cl, 'cat', S.c, cl[0]?.[1].v || 1, tot) || '<p class="tag">Nothing here.</p>';
+}
+function merch() {
+  const L = outOf(pick('w')), ml = tally(L, 'who', false), tot = sum(L) || 1, lim = merAll ? ml.length : 12;
+  $('#merH').textContent = S.c ? `Places in ${S.c}` : 'Top places';
+  $('#merch').innerHTML = rows(ml.slice(0, lim), 'who', S.w, ml[0]?.[1].v || 1, tot) || '<p class="tag">Nothing here.</p>';
+  $('#merMore').hidden = ml.length <= 12; $('#merMore').textContent = merAll ? 'Show top 12' : `Show all ${ml.length}`;
+}
+function cards() {
+  const by = new Map(); for (const b of bills) (by.get(b.acct) || by.set(b.acct, []).get(b.acct)).push(b);
+  const prevD = d => { const x = new Date(+d.slice(0, 4), +d.slice(5, 7) - 2, +d.slice(8)); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+  $('#cards').innerHTML = [...by].map(([acct, L]) => {
+    const tot = L.reduce((s, b) => s + b.amt, 0), items = L[0].items;
+    const rows = L.slice().reverse().map((b, i, R) => {
+      const from = R[i + 1]?.d || prevD(b.d);
+      const seen = items ? all.filter(t => t.acct === acct && t.amt < 0 && t.d > from && t.d <= b.d).reduce((s, t) => s - t.amt, 0) : 0;
+      return `<tr><td data-l="Bill">${+b.d.slice(8)} ${MON[+b.d.slice(5, 7) - 1]}</td><td data-l="Amount" class="num">${inr(b.amt)}</td>${items ? `<td data-l="In alerts" class="num tag">${inr(seen)}</td>` : ''}</tr>`;
+    }).join('');
+    return `<div class="card ${S.a === acct ? 'on' : ''}"><button class="hd" data-card="${esc(acct)}"><span>${esc(acct)}</span><b>${inr(tot)}</b><span>${L.length} ${L.length === 1 ? 'bill' : 'bills'} · ${items ? 'itemised from spend alerts' : 'no spend alerts: bill counted as spend'}</span></button>
+      <div class="scroll"><table><thead><tr><th>Bill date</th><th class="num">Bill</th>${items ? '<th class="num">Spends in alerts</th>' : ''}</tr></thead><tbody>${rows}</tbody></table></div></div>`;
+  }).join('') || '<p class="tag">No card bills yet.</p>';
+}
+const dt = d => `${+d.slice(8)} ${MON[+d.slice(5, 7) - 1]}`;
+const median = a => { const s = a.slice().sort((x, y) => x - y), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : 0; };
+const curM = () => { const n = new Date(); return n.getFullYear() === +YEAR ? String(n.getMonth() + 1).padStart(2, '0') : ''; };
+function byMonth(L) { const o = {}; for (const m of months) o[m] = { day: 0, ppl: 0, emi: 0, all: 0, cats: {} };
+  for (const t of L) { const b = o[t.d.slice(5, 7)]; if (!b) continue; const v = -t.amt; b[grp(t)] += v; b.all += v; b.cats[t.cat] = (b.cats[t.cat] || 0) + v; } return o; }
+function group(L, key) { const o = new Map(); for (const t of L) { const k = t[key]; if (!o.has(k)) o.set(k, { name: k, v: 0, n: 0, amts: [], ms: new Set(), last: '', cat: t.cat });
+  const g = o.get(k); g.v -= t.amt; g.n++; g.amts.push(-t.amt); g.ms.add(t.d.slice(5, 7)); if (t.d > g.last) g.last = t.d; } return [...o.values()].sort((a, b) => b.v - a.v); }
+function regularList() {
+  return group(outOf(pick('mw')).filter(t => !t.bill), 'who').filter(g => g.ms.size >= 3).map(g => {
+    const per = {}; for (const t of all) if (t.who === g.name && t.amt < 0) per[t.d.slice(5, 7)] = (per[t.d.slice(5, 7)] || 0) - t.amt;
+    return { ...g, typical: median(Object.values(per)), avg: g.v / Math.max(1, fullM.length + (curM() ? 1 : 0)) };
+  }).sort((a, b) => b.avg - a.avg);
+}
+
+let notesAct = [];
+function notes() {
+  const L = outOf(pick('mgcw')), bm = byMonth(L), out = []; notesAct = [];
+  const add = (html, act) => { notesAct.push(act); out.push(`<li><button data-note="${notesAct.length - 1}">${html}</button></li>`); };
+  const usual = median(fullM.map(m => bm[m].all));
+  const usualCat = c => fullM.length ? fullM.reduce((s, m) => s + (bm[m].cats[c] || 0), 0) / fullM.length : 0;
+  if (fullM.length) {
+    const hi = fullM.reduce((a, m) => bm[m].all > bm[a].all ? m : a, fullM[0]);
+    const drv = Object.entries(bm[hi].cats).map(([c, v]) => [c, v - usualCat(c)]).sort((a, b) => b[1] - a[1])[0];
+    add(`<b>${mName(hi)}</b> was your heaviest month: <b>${inr(bm[hi].all)}</b> out, ${inr(bm[hi].all - usual)} more than a usual month${drv ? `, mostly <b>${esc(drv[0])}</b> (${inr(drv[1])} extra)` : ''}.`, { m: hi });
+    const lo = fullM.reduce((a, m) => bm[m].all < bm[a].all ? m : a, fullM[0]);
+    add(`Your lightest month was <b>${mName(lo)}</b> at <b>${inr(bm[lo].all)}</b>. A usual month is about <b>${inr(usual)}</b>.`, { m: lo });
+  }
+  const cm = curM();
+  if (cm && bm[cm]) add(`<b>${mName(cm)} so far</b> (${new Date().getDate()} days): <b>${inr(bm[cm].all)}</b> out, against about ${inr(usual)} in a full month.`, { m: cm });
+  const dayCats = group(L.filter(t => grp(t) === 'day' && !t.bill), 'cat').filter(g => g.name !== 'Others');
+  if (dayCats[0]) { const c = dayCats[0], top = group(L.filter(t => t.cat === c.name), 'who')[0];
+    add(`<b>${esc(c.name)}</b> is your biggest everyday cost: <b>${inr(c.v)}</b> this year, about ${inr(c.v / Math.max(1, fullM.length + (cm ? 1 : 0)))} a month${top ? `. <b>${esc(top.name)}</b> alone is ${inr(top.v)} over ${top.n} payments` : ''}.`, { c: c.name, tab: 'spending' }); }
+  if (dayCats[1]) add(`Next come <b>${esc(dayCats[1].name)}</b> (${inr(dayCats[1].v)})${dayCats[2] ? ` and <b>${esc(dayCats[2].name)}</b> (${inr(dayCats[2].v)})` : ''}.`, { c: dayCats[1].name, tab: 'spending' });
+  const ppl = L.filter(t => grp(t) === 'ppl');
+  if (ppl.length) { const big = ppl.reduce((a, t) => t.amt < a.amt ? t : a);
+    add(`<b>${inr(sum(ppl))}</b> went to people in ${ppl.length} payments. The largest was <b>${inr(big.amt)}</b> to ${esc(big.who)} on ${dt(big.d)}.`, { g: 'ppl', tab: 'emis' }); }
+  const emi = group(L.filter(t => grp(t) === 'emi'), 'who');
+  if (emi.length) add(`Loan EMIs take about <b>${inr(perMonth(L.filter(t => grp(t) === 'emi')))}</b> a month, paid to ${emi.length} ${emi.length === 1 ? 'lender' : 'lenders'} (${emi.slice(0, 3).map(e => esc(e.name)).join(', ')}).`, { tab: 'emis' });
+  const reg = regularList();
+  if (reg.length) add(`<b>${reg.length} regular payments</b> come to about <b>${inr(reg.reduce((s, r) => s + r.avg, 0))}</b> a month. Biggest: ${reg.slice(0, 3).map(r => esc(r.name)).join(', ')}.`, { tab: 'regular' });
+  if (bills.length) { const tb = bills.reduce((s, b) => s + b.amt, 0), byC = group(bills.map(b => ({ who: b.acct, amt: -b.amt, d: b.d, cat: '' })), 'who');
+    add(`Credit card bills since May add up to <b>${inr(tb)}</b>; most of it on <b>${esc(byC[0].name)}</b> (${inr(byC[0].v)}).`, { tab: 'cards' }); }
+  $('#notes').innerHTML = out.join('') || '<li class="tag">Not enough data yet.</li>';
+}
+function brief() {
+  const L = outOf(pick('mgcw')), bm = byMonth(L), n = fullM.length;
+  const typ = median(fullM.map(m => bm[m].all)), hi = n ? fullM.reduce((a, m) => bm[m].all > bm[a].all ? m : a, fullM[0]) : '';
+  const c = group(L.filter(t => grp(t) === 'day' && !t.bill), 'cat').filter(g => g.name !== 'Others')[0];
+  const top = c ? group(L.filter(t => t.cat === c.name), 'who')[0] : null;
+  const emi = perMonth(L.filter(t => grp(t) === 'emi')), reg = regularList().reduce((s, r) => s + r.avg, 0);
+  $('#brief').innerHTML = [
+    n ? `Typical month: <b>${inr(typ)}</b> out. Heaviest: <b>${MON[+hi - 1]}</b> (${inr(bm[hi].all)}).` : '',
+    c ? `Biggest everyday cost: <b>${esc(c.name)}</b> ${inr(c.v)}${top ? ` (${esc(top.name)} ${inr(top.v)})` : ''}.` : '',
+    `EMIs about <b>${inr(emi)}</b> a month · regular payments about <b>${inr(reg)}</b> a month.`].filter(Boolean).map(s => `<li>${s}</li>`).join('');
+}
+function topcats() {
+  const L = outOf(pick('cw')), cl = tally(L, 'cat', !!S.m).slice(0, 6), tot = sum(L) || 1;
+  $('#topcats').innerHTML = rows(cl, 'cat', S.c, cl[0]?.[1].v || 1, tot).replaceAll('<button class="row', '<button data-go="spending" class="row');
+}
+function monthsTab() {
+  const L = outOf(pick('m')), bm = byMonth(L), inc = {}; for (const t of pick('m')) if (t.amt > 0 && t.kind !== 'xfer') inc[t.d.slice(5, 7)] = (inc[t.d.slice(5, 7)] || 0) + t.amt;
+  const usual = median(fullM.map(m => bm[m].all)), cm = curM();
+  const body = months.slice().reverse().map(m => { const b = bm[m], d = b.all - usual, top = Object.entries(b.cats).sort((x, y) => y[1] - x[1])[0];
+    return `<tr class="click ${S.m === m ? 'on' : ''}" data-m="${m}"><td data-l="Month"><b>${mName(m)}</b>${m === cm ? ' <span class="pill">so far</span>' : ''}</td><td data-l="Everyday" class="num">${inr(b.day)}</td><td data-l="To people" class="num">${inr(b.ppl)}</td><td data-l="EMIs" class="num">${inr(b.emi)}</td><td data-l="Total out" class="num"><b>${inr(b.all)}</b></td>
+      <td data-l="vs usual" class="num ${m === cm ? 'tag' : d > 0 ? 'up' : 'dn'}">${m === cm ? '—' : (d > 0 ? '+' : '−') + inr(d)}</td><td data-l="Money in" class="num in">${inc[m] ? inr(inc[m]) : '—'}</td><td data-l="Biggest" class="tag">${top ? esc(top[0]) + ' ' + inr(top[1]) : ''}</td></tr>`; }).join('');
+  $('#mtab').innerHTML = `<thead><tr><th>Month</th><th class="num">Everyday</th><th class="num">To people</th><th class="num">EMIs</th><th class="num">Total out</th><th class="num">vs usual</th><th class="num">Money in</th><th>Biggest category</th></tr></thead><tbody>${body}</tbody>
+    <tfoot><tr><td data-l="Month"><b>Typical month</b></td><td data-l="Everyday" class="num">${inr(median(fullM.map(m => bm[m].day)))}</td><td data-l="To people" class="num">${inr(median(fullM.map(m => bm[m].ppl)))}</td><td data-l="EMIs" class="num">${inr(median(fullM.map(m => bm[m].emi)))}</td><td data-l="Total out" class="num"><b>${inr(usual)}</b></td><td></td><td></td><td class="tag">the middle full month, so one big month does not skew it</td></tr></tfoot>`;
+}
+let pplAll = false;
+function emis() {
+  const L = outOf(pick('gcw'));
+  const e = group(L.filter(t => t.cat === 'EMI & loans'), 'who');
+  $('#emitab').innerHTML = `<thead><tr><th>Lender</th><th class="num">Payments</th><th class="num">Usual EMI</th><th>Last paid</th><th class="num">Total</th></tr></thead><tbody>` +
+    (e.map(g => `<tr class="click ${S.w === g.name ? 'on' : ''}" data-who="${esc(g.name)}"><td data-l="Lender">${esc(g.name)}</td><td data-l="Payments" class="num">${g.n}</td><td data-l="Usual EMI" class="num">${inr(median(g.amts))}</td><td data-l="Last paid">${dt(g.last)}</td><td data-l="Total" class="num"><b>${inr(g.v)}</b></td></tr>`).join('') || '<tr><td colspan="5" class="tag">No EMIs here.</td></tr>') +
+    `</tbody><tfoot><tr><td data-l="Lender"><b>All loans</b></td><td data-l="Payments" class="num">${e.reduce((s, g) => s + g.n, 0)}</td><td></td><td></td><td data-l="Total" class="num"><b>${inr(e.reduce((s, g) => s + g.v, 0))}</b></td></tr></tfoot>`;
+  const p = group(L.filter(t => t.cat === 'Family & people'), 'who'), lim = pplAll ? p.length : 15;
+  $('#ppltab').innerHTML = `<thead><tr><th>Person or account</th><th class="num">Times</th><th>Last</th><th class="num">Total</th></tr></thead><tbody>` +
+    (p.slice(0, lim).map(g => `<tr class="click ${S.w === g.name ? 'on' : ''}" data-who="${esc(g.name)}"><td data-l="To">${esc(g.name)}</td><td data-l="Times" class="num">${g.n}</td><td data-l="Last">${dt(g.last)}</td><td data-l="Total" class="num"><b>${inr(g.v)}</b></td></tr>`).join('') || '<tr><td colspan="4" class="tag">Nothing here.</td></tr>') + '</tbody>';
+  $('#pplMore').hidden = p.length <= 15; $('#pplMore').textContent = pplAll ? 'Show top 15' : `Show all ${p.length}`;
+}
+function regular() {
+  const R = regularList(), nM = fullM.length + (curM() ? 1 : 0);
+  $('#regH').textContent = `Regular payments: about ${inr(R.reduce((s, r) => s + r.avg, 0))} a month`;
+  $('#regtab').innerHTML = `<thead><tr><th>Paid to</th><th class="num">Months paid</th><th class="num">Typical month</th><th>Last paid</th><th class="num">This year</th></tr></thead><tbody>` +
+    (R.map(g => `<tr class="click ${S.w === g.name ? 'on' : ''}" data-who="${esc(g.name)}"><td data-l="Paid to">${esc(g.name)} <span class="pill">${esc(g.cat)}</span></td><td data-l="Months paid" class="num">${g.ms.size} of ${nM}</td><td data-l="Typical month" class="num">${inr(g.typical)}</td><td data-l="Last paid">${dt(g.last)}</td><td data-l="This year" class="num"><b>${inr(g.v)}</b></td></tr>`).join('') || '<tr><td colspan="5" class="tag">Nothing regular here.</td></tr>') + '</tbody>';
+}
+function tabs() {
+  for (const b of document.querySelectorAll('#tabs [data-tab]')) b.setAttribute('aria-selected', b.dataset.tab === S.tab);
+  for (const t of document.querySelectorAll('.tab')) t.hidden = t.id !== 't-' + S.tab;
+}
+function accts() {
+  const list = [...new Set(all.map(t => t.acct))];
+  const html = ['', ...list].map(a => `<button class="chip ${S.a === a ? 'on' : ''}" data-a="${esc(a)}">${a ? esc(a) : 'All accounts'}</button>`).join('');
+  for (const el of document.querySelectorAll('.accs')) el.innerHTML = html;
+}
+function list() {
+  const q = S.q.trim().toLowerCase();
+  const L = pick().filter(t => !q || (t.who + ' ' + t.cat + ' ' + Math.abs(t.amt)).toLowerCase().includes(q));
+  const out = L.filter(t => t.amt < 0).reduce((s, t) => s - t.amt, 0), inn = L.filter(t => t.amt > 0).reduce((s, t) => s + t.amt, 0);
+  $('#cnt').textContent = `${L.length} ${L.length === 1 ? 'entry' : 'entries'} · ${inr(out)} out${inn ? ' · ' + inr(inn) + ' in' : ''}`;
+  $('#tb').innerHTML = L.slice(0, shown).map(t => `<tr><td data-l="Date" style="white-space:nowrap">${+t.d.slice(8)} ${MON[+t.d.slice(5, 7) - 1]}</td><td data-l="Where"><a data-who="${esc(t.who)}">${esc(t.who)}</a></td><td data-l="Category">${t.oid ? `<button class="catbtn${t.edited ? ' ed' : ''}" data-edit="${esc(t.oid)}" title="Change category">${esc(t.cat)} ✎</button>` : `<span class="tag">${esc(t.cat)}</span>`}</td><td data-l="Account" class="tag">${esc(t.acct)}</td><td data-l="Amount" class="num ${t.amt > 0 ? 'in' : ''}">${t.amt > 0 ? '+' : ''}${inr(t.amt, 2)}</td></tr>`).join('')
+    || '<tr><td colspan="5" class="tag">Nothing matches.</td></tr>';
+  $('#more').hidden = L.length <= shown; $('#more').textContent = `Show more (${L.length - shown} left)`;
+}
+
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-g],[data-cat],[data-who],[data-m],[data-a],[data-k],[data-reset],[data-card],[data-tab],[data-note]'); if (!el) return;
+  const top = () => { const y = document.querySelector('.trail').getBoundingClientRect().top + scrollY; if (scrollY > y) scrollTo({ top: y, behavior: 'smooth' }); };
+  if (el.dataset.note) { const a = notesAct[+el.dataset.note] || {}; Object.assign(S, { m: a.m || '', g: a.g || '', c: a.c || '', w: '' }); if (a.tab) S.tab = a.tab; shown = 100; render(); return top(); }
+  if (el.dataset.tab) { S.tab = el.dataset.tab; tabs(); draw(); return top(); }
+  if (el.dataset.go) S.tab = el.dataset.go;
+  if (el.dataset.card) return set('a', el.dataset.card);
+  if (el.dataset.reset) { Object.assign(S, { m: '', g: '', c: '', w: '', a: '' }); shown = 100; return render(); }
+  if (el.dataset.k) return set(el.dataset.k, el.dataset.v);
+  if (el.dataset.g) return set('g', el.dataset.g);
+  if (el.dataset.m) return set('m', el.dataset.m);
+  if (el.dataset.a !== undefined && el.classList.contains('chip')) { S.a = el.dataset.a; return render(); }
+  if (el.dataset.cat) return set('c', el.dataset.cat);
+  if (el.dataset.who) { const t = all.find(x => x.who === el.dataset.who); if (t && !S.c && el.tagName === 'A') S.c = t.cat; set('w', el.dataset.who); if (el.tagName === 'A') $('#detail').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+});
+$('#q').addEventListener('input', e => { S.q = e.target.value; shown = 100; list(); });
+$('#more').addEventListener('click', () => { shown += 300; list(); });
+$('#pplMore').addEventListener('click', () => { pplAll = !pplAll; emis(); });
+$('#merMore').addEventListener('click', () => { merAll = !merAll; merch(); });
+const ro = new ResizeObserver(draw); ro.observe($('#fig'));
+
+// ---- Change category: one payment, or every payment to the same place ----
+let edit = null;
+function rebuild() { all = build(rawMails); render(); }
+function openEdit(who, t) {
+  const k = keyOf(who), same = all.filter(x => x.oid && keyOf(x.who) === k), cur = (t || same[0])?.cat || '';
+  edit = { who, k, t };
+  const names = [...new Set([...Cat.names, 'Family & people', 'EMI & loans', ...all.map(x => x.cat), ...Object.values(RULES.who)])].filter(c => c && c !== 'Card spends (bill only)').sort();
+  $('#catSel').innerHTML = names.map(c => `<option${c === cur ? ' selected' : ''}>${esc(c)}</option>`).join('');
+  $('#catNew').value = '';
+  $('#catWhat').textContent = `${who} · ${same.length} ${same.length === 1 ? 'payment' : 'payments'} · now “${cur}”`;
+  $('#catAll').textContent = `Every payment to ${who} (${same.length}), now and in future updates`;
+  $('#catScope').hidden = !t;
+  if (t) { $('#catOne').textContent = `Only this one: ${dt(t.d)}, ${inr(t.amt, 2)}`; document.querySelector('input[name=scope][value=all]').checked = true; }
+  $('#catReset').hidden = !(RULES.who[k] || (t && RULES.one[t.oid]));
+  $('#catNote').textContent = 'Saved on this phone; kept through every update.';
+  $('#catDlg').showModal();
+}
+async function persist(op) {
+  op(RULES);
+  if (dbDoc) {
+    try { const s = await dbDoc.get(), base = s.exists ? JSON.parse(JSON.stringify(s.data())) : {}; base.who ||= {}; base.one ||= {};
+      op(base); base.at = new Date().toISOString(); await dbDoc.set(base); RULES = { who: base.who, one: base.one }; }
+    catch { $('#catNote').textContent = 'Could not save online just now; kept on this device.'; }
+  }
+  try { localStorage.setItem('cfoRules', JSON.stringify(RULES)); } catch {}
+  rebuild();
+}
+$('#catSave').addEventListener('click', async () => {
+  const cat = ($('#catNew').value.trim() || $('#catSel').value).slice(0, 40); if (!cat || !edit) return;
+  const one = edit.t && document.querySelector('input[name=scope]:checked')?.value === 'one', { k, t } = edit;
+  $('#catDlg').close();
+  await persist(r => { if (one) r.one[t.oid] = cat; else { r.who[k] = cat; for (const id of Object.keys(r.one)) if (id.endsWith('|' + k)) delete r.one[id]; } });
+});
+$('#catReset').addEventListener('click', async () => {
+  const { k, t } = edit; $('#catDlg').close();
+  await persist(r => { delete r.who[k]; if (t) delete r.one[t.oid]; });
+});
+$('#catCancel').addEventListener('click', () => $('#catDlg').close());
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-edit],[data-editwho]'); if (!b) return;
+  e.stopPropagation();
+  if (b.dataset.editwho) return openEdit(b.dataset.editwho, null);
+  const t = all.find(x => x.oid === b.dataset.edit); if (t) openEdit(t.who, t);
+}, true);
+// ---- Install button (Android shows the real prompt; iPhone gets the steps) ----
+let installEvt = null;
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+if (!standalone) $('#phoneBtn').hidden = false;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('#phoneBtn').hidden = false; });
+addEventListener('appinstalled', () => { $('#phoneBtn').hidden = true; });
+$('#phoneBtn').addEventListener('click', async () => {
+  if (installEvt) { installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; return; }
+  $('#phoneDlg').showModal();
+});
+
+// ---- Service worker: offline copy + "new version" banner ----
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').then(reg => {
+    const ask = w => { if (w && navigator.serviceWorker.controller) { $('#upd').hidden = false; $('#updBtn').onclick = () => w.postMessage('skip'); } };
+    if (reg.waiting) ask(reg.waiting);
+    reg.addEventListener('updatefound', () => { const w = reg.installing; w?.addEventListener('statechange', () => { if (w.state === 'installed') ask(w); }); });
+  }).catch(() => {});
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded) { reloaded = true; location.reload(); } });
+}
+
+// ---- Encrypted figures: data.enc.json = {app, at, n, iter, salt, iv, mac, ct}. PBKDF2-SHA256 gives an AES-256-CBC key
+// and an HMAC-SHA256 key; the HMAC is checked before decrypting. The key stays on this device only. ----
+const normKey = k => String(k || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function decrypt(doc, key) {
+  const enc = new TextEncoder();
+  const base = await crypto.subtle.importKey('raw', enc.encode(normKey(key)), 'PBKDF2', false, ['deriveBits']);
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: unb64(doc.salt), iterations: doc.iter, hash: 'SHA-256' }, base, 512));
+  const iv = unb64(doc.iv), ct = unb64(doc.ct);
+  const macKey = await crypto.subtle.importKey('raw', bits.slice(32), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+  const signed = new Uint8Array(iv.length + ct.length); signed.set(iv); signed.set(ct, iv.length);
+  if (!await crypto.subtle.verify('HMAC', macKey, unb64(doc.mac), signed)) throw new Error('KEY');
+  const aes = await crypto.subtle.importKey('raw', bits.slice(0, 32), { name: 'AES-CBC' }, false, ['decrypt']);
+  return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-CBC', iv }, aes, ct)));
+}
+const getKey = () => { try { return localStorage.getItem('cfoKey') || ''; } catch { return ''; } };
+function show(d) {
+  at = d.at; rawMails = d.mails || []; all = build(rawMails);
+  months = [...new Set(all.map(t => t.d.slice(5, 7)))].sort();
+  const now = new Date(), cur = now.getFullYear() === +YEAR ? String(now.getMonth() + 1).padStart(2, '0') : '';
+  fullM = months.filter(m => m !== cur);
+  $('#lock').hidden = true; document.body.classList.remove('locked');
+  render();
+}
+let encDoc = null;
+async function load() {
+  // A setup link can carry the key after # (never sent to any server); save it and clear it from the address bar.
+  const h = new URLSearchParams(location.hash.slice(1)).get('key');
+  if (h) { try { localStorage.setItem('cfoKey', h); } catch {} history.replaceState(null, '', location.pathname); }
+  try { encDoc = await (await fetch('data.enc.json?t=' + Date.now(), { cache: 'no-store' })).json(); }
+  catch { try { encDoc = await (await fetch('data.enc.json')).json(); } catch { $('#lead').textContent = 'Could not load your figures. Check the connection and open the app again.'; return; } }
+  const k = getKey();
+  if (!k) return lock('');
+  try { show(await decrypt(encDoc, k)); } catch { lock('That key did not open your figures. Enter it again.'); }
+}
+function lock(msg) {
+  document.body.classList.add('locked'); $('#lock').hidden = false; $('#keyMsg').textContent = msg;
+  $('#lead').textContent = 'Locked. Enter your key below.';
+}
+$('#keyBtn').addEventListener('click', async () => {
+  const k = $('#keyIn').value.trim(); if (normKey(k).length < 16) { $('#keyMsg').textContent = 'The key has 20 letters and digits.'; return; }
+  $('#keyMsg').textContent = 'Checking…';
+  try { const d = await decrypt(encDoc, k); try { localStorage.setItem('cfoKey', k); } catch {} show(d); }
+  catch { $('#keyMsg').textContent = 'That key did not work. Check it and try again.'; }
+});
+load();
+}
+</script>
+</body>
+</html>
