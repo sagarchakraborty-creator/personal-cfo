@@ -70,6 +70,8 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--acc2)}tr.on td{backgr
 input,select,button{font:inherit;font-size:16px;min-height:44px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 12px}
 input{flex:1 1 220px}button{cursor:pointer}
 button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.ctbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 10px}.ctbar select{min-height:38px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:transparent;color:inherit;font:inherit;font-weight:600}
+.ctchips{display:flex;flex-wrap:wrap;gap:6px}.ctsum{display:flex;flex-wrap:wrap;gap:6px 16px;margin:0 0 8px;font-size:14px}.ctsum:empty{display:none}
 .chips{display:flex;flex-wrap:wrap;gap:6px}.chip{min-height:36px;font-size:14px;padding:0 10px}.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .scroll{overflow-x:auto}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
@@ -323,6 +325,10 @@ svg.pacec{display:block;width:100%;height:auto;overflow:visible}
 
   <div class="tab" id="t-cards" hidden>
     <div class="panel"><h2>Credit cards</h2><p class="tag hint2">Monthly bills from CRED emails (sent since May). Cards with spend alerts are itemised; for the others the bill is the spend. Tap a card to see only its entries.</p><div class="cards" id="cards"></div></div>
+    <div class="panel"><h2 id="ctH">Card transactions</h2><p class="tag hint2">Every credit card spend, refund and payment, from card alerts and any card statement you added. A card with no alerts shows its bill as one line.</p>
+      <div class="ctbar"><select id="ctM" aria-label="Month"></select><div class="ctchips" id="ctA"></div></div>
+      <div class="ctsum" id="ctSum"></div>
+      <div class="scroll"><table class="stack" id="cttab"></table></div><button class="more" id="ctMore" hidden></button></div>
   </div>
 
   <div class="tab" id="t-emis" hidden>
@@ -649,7 +655,34 @@ function cards() {
     return `<div class="card ${S.a === acct ? 'on' : ''}"><button class="hd" data-card="${esc(acct)}"><span>${esc(acct)}</span><b>${inr(tot)}</b><span>${L.length} ${L.length === 1 ? 'bill' : 'bills'} · ${items ? 'itemised from spend alerts' : 'no spend alerts: bill counted as spend'}</span></button>
       <div class="scroll"><table><thead><tr><th>Bill date</th><th class="num">Bill</th>${items ? '<th class="num">Spends in alerts</th>' : ''}</tr></thead><tbody>${rows}</tbody></table></div></div>`;
   }).join('') || '<p class="tag">No card bills yet.</p>';
+  cardTx();
 }
+// Card transactions: one list of every credit card line, with its own month and card filters.
+const CT = { m: null, a: '', all: false };
+function cardTx() {
+  const L = all.filter(t => t.how === 'Credit card' || t.bill);
+  const ms = [...new Set(L.map(t => t.d.slice(5, 7)))].sort();
+  if (CT.m === null || (CT.m && !ms.includes(CT.m))) CT.m = ms.at(-1) || '';
+  $('#ctM').innerHTML = ms.slice().reverse().map(m => `<option value="${m}">${mName(m)} ${YEAR}</option>`).join('') + '<option value="">All months</option>';
+  $('#ctM').value = CT.m;
+  const inM = L.filter(t => !CT.m || t.d.slice(5, 7) === CT.m);
+  const accts = [...new Set(inM.map(t => t.acct))].sort();
+  if (CT.a && !accts.includes(CT.a)) CT.a = '';
+  $('#ctA').innerHTML = accts.length > 1 ? [['', 'All cards'], ...accts.map(a => [a, a])].map(([v, l]) => `<button class="chip ${CT.a === v ? 'on' : ''}" data-ct="${esc(v)}" aria-pressed="${CT.a === v}">${esc(l)}</button>`).join('') : '';
+  const R = inM.filter(t => !CT.a || t.acct === CT.a);
+  const pay = t => t.amt > 0 && t.cat === 'Credit card bill';
+  const spent = R.filter(t => t.amt < 0).reduce((s, t) => s - t.amt, 0), back = R.filter(t => t.amt > 0 && !pay(t)).reduce((s, t) => s + t.amt, 0), paid = R.filter(pay).reduce((s, t) => s + t.amt, 0);
+  $('#ctH').textContent = `Card transactions${CT.m ? ' · ' + mName(CT.m) : ''}`;
+  $('#ctSum').innerHTML = R.length ? `<span><b>${inr(spent)}</b> spent</span>${back ? `<span><b class="in">${inr(back)}</b> refunds</span>` : ''}${paid ? `<span><b>${inr(paid)}</b> bill paid</span>` : ''}<span>${R.length} ${R.length === 1 ? 'line' : 'lines'}</span>` : '';
+  const lim = CT.all ? R.length : 40;
+  $('#cttab').innerHTML = R.length ? `<thead><tr><th>Date</th><th>Place</th><th>Category</th>${accts.length > 1 && !CT.a ? '<th>Card</th>' : ''}<th class="num">Amount</th></tr></thead><tbody>` + R.slice(0, lim).map(t =>
+    `<tr><td data-l="Date">${dt(t.d)}</td><td data-l="Place">${esc(t.who)}${t.src === 'stmt' ? ' <span class="tag">· statement</span>' : t.bill ? ' <span class="tag">· bill</span>' : ''}</td><td data-l="Category">${esc(pay(t) ? 'Bill payment' : t.cat)}</td>${accts.length > 1 && !CT.a ? `<td data-l="Card">${esc(t.acct)}</td>` : ''}<td data-l="Amount" class="num${t.amt > 0 ? ' in' : ''}">${t.amt > 0 ? '+' : ''}${inr(Math.abs(t.amt))}</td></tr>`).join('') + '</tbody>'
+    : '<tbody><tr><td class="tag">No card transactions for this month.</td></tr></tbody>';
+  $('#ctMore').hidden = R.length <= 40; $('#ctMore').textContent = CT.all ? 'Show fewer' : `Show all ${R.length}`;
+}
+document.addEventListener('change', e => { if (e.target.id === 'ctM') { CT.m = e.target.value; CT.all = false; cardTx(); } });
+document.addEventListener('click', e => { const c = e.target.closest('[data-ct]'); if (c) { CT.a = CT.a === c.dataset.ct ? '' : c.dataset.ct; CT.all = false; cardTx(); return; }
+  if (e.target.closest('#ctMore')) { CT.all = !CT.all; cardTx(); } });
 const dt = d => `${+d.slice(8)} ${MON[+d.slice(5, 7) - 1]}`;
 const median = a => { const s = a.slice().sort((x, y) => x - y), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : 0; };
 const curM = () => { const n = new Date(); return n.getFullYear() === +YEAR ? String(n.getMonth() + 1).padStart(2, '0') : ''; };
